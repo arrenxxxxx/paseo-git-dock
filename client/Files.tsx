@@ -11,6 +11,7 @@ export function Files({
   indexed,
   busy,
   choose,
+  openDiff,
   stage,
 }: {
   files: Entry[];
@@ -18,6 +19,7 @@ export function Files({
   indexed: boolean;
   busy: boolean;
   choose: (f: Entry, indexed: boolean) => void;
+  openDiff: (f: Entry, indexed: boolean) => void;
   stage?: (f: Entry, add: boolean) => void;
 }) {
   const theme = useContext(Theme),
@@ -291,7 +293,7 @@ export function Files({
               >
                 <Label color={c.foregroundMuted}>{menu.label}</Label>
               </View>
-              {item("查看差异", "GitCompare", () => choose(menu.file, menu.indexed))}
+              {item("查看差异", "GitCompare", () => openDiff(menu.file, menu.indexed))}
               {stage &&
                 item(
                   stageAction(menu.file, menu.indexed),

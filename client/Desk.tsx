@@ -1,5 +1,5 @@
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { useRpc, useTabState } from "@getpaseo/plugin/client";
+import { useRpc, useTabState, useWorkspaceLayout } from "@getpaseo/plugin/client";
 import { ScrollView, FlatList } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -10,6 +10,7 @@ import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
 import { Theme, Label, Bar, Btn, Strip, Field, Note, useColors, fill } from "./ui";
 import { conflicted, staged, stageAction } from "./file-tree";
 import { Files } from "./Files";
+import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
 import { Log } from "./Log";
 
@@ -130,6 +131,7 @@ function Workspace({
 }) {
   const c = useColors(),
     scope = { workspaceId, repo: r.repo };
+  const panels = useWorkspaceLayout(workspaceId);
   const key = ["git-desk-data", workspaceId, r.repo, revision, r.head];
   const [mode, modeTo] = useState<Mode>("变更"),
     [picker, open] = useState<Picker>(),
@@ -296,6 +298,15 @@ function Workspace({
       key={mode}
       files={entries}
       choose={choose}
+      openDiff={(f, side) => {
+        try {
+          panels.open({ panelId: "file-diff", params: diffTarget(r.repo, f.path, side, range) });
+        } catch (error) {
+          choose(f, side);
+          fail(true);
+          report("无法打开独立差异页，已切换到预览。" + String(error));
+        }
+      }}
       selected={path}
       stage={mode === "变更" ? stage : undefined}
       indexed={index}

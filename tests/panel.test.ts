@@ -9,7 +9,7 @@ const { QueryClient, QueryClientProvider } = load("@tanstack/react-query");
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const h = React.createElement;
 const code = buildSync({
-  entryPoints: ["client/Desk.tsx"],
+  entryPoints: ["index.client.tsx"],
   bundle: true,
   platform: "node",
   packages: "external",
@@ -20,6 +20,8 @@ const main = "1".repeat(40),
   topic = "2".repeat(40);
 function fixture() {
   const calls: any[] = [];
+  const targets: any[] = [];
+  const panels: Record<string, any> = {};
   const wire = (contract: any) => async (q: any) => {
     calls.push([contract.name, q]);
     switch (contract.name) {
@@ -65,7 +67,11 @@ function fixture() {
       Modal: "Modal",
       useWindowDimensions: () => ({ width: 800, height: 600 }),
     },
-    "@getpaseo/plugin/client": { useRpc: wire, useTabState: () => [{ repo: "" }, () => {}] },
+    "@getpaseo/plugin/client": {
+      useRpc: wire,
+      useWorkspaceLayout: () => ({ open: (target: any) => targets.push(target) }),
+      useTabState: () => [{ repo: "" }, () => {}],
+    },
     "@getpaseo/plugin/client/ui": {
       Icon: "Icon",
       useToast: () => ({ error: assert.fail }),
@@ -76,11 +82,17 @@ function fixture() {
   };
   const m = { exports: {} as any };
   new Function("module", "exports", "require", code)(m, m.exports, (s: string) => mock[s] ?? load(s));
-  return { Desk: m.exports.Desk, calls };
+  m.exports.default({
+    addWorkspacePanel: (p: any) => {
+      panels[p.id] = p;
+    },
+    addCommandCenterItem: () => {},
+  });
+  return { Desk: panels.desk.Component, calls, targets, panels };
 }
 for (const compact of [false, true])
   test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
-    const { Desk, calls } = fixture();
+    const { Desk, calls, targets, panels } = fixture();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     let ui: any;
     const tick = async () => {
@@ -157,18 +169,59 @@ for (const compact of [false, true])
         assert(prevented && stopped);
         return ui.root.findByType("Modal");
       };
-      const dismiss = async () => act(async () => ui.root.findByType("Modal").props.onRequestClose());
+      const openMenuDiff = async () => {
+        const count = targets.length;
+        await act(async () => ui.root.findByProps({ accessibilityLabel: "查看差异" }).props.onPress());
+        assert.equal(targets.length, count + 1);
+        assert.equal(ui.root.findAllByType("Modal").length, 0);
+        const { panelId, params } = targets.at(-1);
+        assert.equal(panelId, "file-diff");
+        const panel = panels[panelId];
+        return panel.params.parse(params);
+      };
       assert.match(label(await rightClick("partial.ts")), /取消暂存/);
-      await dismiss();
+      const first = await openMenuDiff();
+      assert.equal(first.side, "staged");
       assert.match(label(await rightClick("partial.ts", 1)), /查看差异暂存/);
-      await dismiss();
+      const second = await openMenuDiff();
+      assert.equal(second.side, "working");
+      assert.notEqual(panels["file-diff"].identity(first), panels["file-diff"].identity(second));
       await click("比较");
       await click("main  1111111");
       await click("topic");
       const readonly = label(await rightClick("index.ts"));
       assert.match(readonly, /查看差异复制仓库相对路径/);
       assert.doesNotMatch(readonly, /暂存|加入 Git/);
-      await dismiss();
+      const compared = await openMenuDiff();
+      assert.deepEqual(compared, { repo: "beta", path: "src/index.ts", side: "tips", from: topic, to: main });
+      const titles: string[] = [];
+      const tab = { setTitle: (title: string) => titles.push(title) };
+      const renderDiff = (revision: number) =>
+        h(
+          QueryClientProvider,
+          { client },
+          h(panels["file-diff"].Component, {
+            params: compared,
+            workspaceId: "w",
+            tab,
+            layout: { compact },
+            theme: { colors: {} },
+            revision,
+          }),
+        );
+      let diffUi: any;
+      await act(async () => {
+        diffUi = create(renderDiff(1));
+      });
+      await tick();
+      assert.match(label(diffUi.root), /after/);
+      assert.deepEqual(titles, ["Diff · index.ts"]);
+      await rightClick("index.ts");
+      assert.deepEqual(await openMenuDiff(), compared);
+      await act(async () => diffUi.update(renderDiff(2)));
+      await tick();
+      assert.equal(calls.filter(([m, q]) => m === "desk.patch" && q.range?.mode === "compare").length, 2);
+      await act(async () => diffUi.unmount());
       await click("index.ts");
       assert.match(label(ui.root), /after/);
       assert(
