@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, readFile, rm, symlink, mkdir } from "node:fs/promis
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { apply } from "../server/actions";
+import { logGraph } from "../client/log-graph";
 import {
   git,
   changes,
@@ -156,7 +157,23 @@ test("divergent tips vs merge base, log graph, linked worktree, merge and delete
   assert.match(await diff(dir, file, false, range), /\+feature/);
   assert.equal((await state()).head, left);
   await act({ kind: "merge", ref: "refs/heads/feature" });
-  assert.match(await history(dir, 50), /feature/);
+  const raw = await history(dir, 50);
+  assert.match(raw, /feature/);
+  const { rows, columns } = logGraph(raw);
+  assert.equal(columns, 2);
+  assert.equal(rows.length, 4);
+  assert.deepEqual(rows[0].parents.split(" "), [left, right]);
+  assert.deepEqual(rows[0].edges.map((e) => e.to), [0, 1]);
+  assert.equal(rows.at(-1)?.id, base);
+  assert.equal(rows.at(-1)?.edges.length, 0);
+  for (let i = 0; i < rows.length - 1; i++) {
+    const incoming = rows[i + 1].incoming;
+    for (const edge of rows[i].edges) assert.equal(incoming[edge.to], edge.color);
+    assert.equal(new Set(rows[i].edges.map((e) => e.to)).size, incoming.length);
+  }
+  const filtered = logGraph(raw, "initial").rows;
+  assert.equal(filtered.length, 1);
+  assert.deepEqual(filtered[0].incoming, []);
   await act({ kind: "delete", ref: "refs/heads/feature" });
   await g("worktree", "add", "--detach", join(root, "linked"), base);
   assert.equal((await discover(root)).length, 2);

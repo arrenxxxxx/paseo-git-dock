@@ -1,19 +1,32 @@
+import { Menu, MenuButton } from "./Menu";
 import { useLabels } from "./i18n";
 import { useState } from "react";
-import { View } from "react-native";
-import { FlatList, copyText } from "@getpaseo/plugin/client/ui";
+import { Platform, Pressable, View } from "react-native";
+import { FlatList, Icon, copyText } from "@getpaseo/plugin/client/ui";
 import type { Branch, Operation } from "../shared/api";
 import { Dialog, Btn, Bar, Field, Label, Check, MenuRow, Note, fill, useColors, Strip } from "./ui";
 import { type DeskActions, type Popup, type Choice, short } from "./actions";
+
+const sections = [
+  ["refs/heads/", "localBranches"],
+  ["refs/remotes/", "remoteBranches"],
+  ["refs/tags/", "tags"],
+] as const;
+
+type RefRow = { key: string; label: string; depth: number } & (
+  { branch: Branch } | { count: number; open: boolean }
+);
 
 export function BranchList({
   desk,
   target,
   side = false,
+  close,
 }: {
   desk: DeskActions;
   target: "left" | "right" | "branch" | "log";
   side?: boolean;
+  close?: () => void;
 }) {
   const { t, locale } = useLabels();
 
@@ -24,24 +37,37 @@ export function BranchList({
     [recent, setRecent] = useState(false),
     [stars, setStars] = useState(false);
   const c = useColors();
-  const groups = new Map<string, Branch[]>();
-  for (const x of refs?.branches ?? []) {
-    if (stars && !desk.favorites.includes(x.ref)) continue;
-    if (recent && (!x.ref.startsWith("refs/heads/") || [...groups.values()].flat().length >= 10)) continue;
-    if (!(x.ref + " " + x.hash).toLowerCase().includes(search.toLowerCase())) continue;
-    const type = x.ref.startsWith("refs/tags/")
-      ? t("tags")
-      : x.ref.startsWith("refs/remotes/")
-        ? t("remoteBranches")
-        : t("localBranches");
-    const key =
-      type + (group && x.name.includes("/") ? " / " + x.name.slice(0, x.name.lastIndexOf("/")) : "");
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key)!.push(x);
+  const query = search.trim().toLowerCase();
+  const matches = (refs?.branches ?? []).filter(
+    (b) => (!stars || desk.favorites.includes(b.ref)) && (b.ref + " " + b.hash).toLowerCase().includes(query),
+  );
+  const rows: RefRow[] = [];
+  // Keep collapse keys independent of translated labels and of other ref namespaces.
+  function addGroup(key: string, label: string, items: Branch[], depth: number) {
+    const open = !!query || !collapsed.includes(key);
+    rows.push({ key, label, depth, count: items.length, open });
+    if (!open) return;
+    const folders = new Map<string, Branch[]>();
+    for (const branch of items) {
+      const name = branch.ref.slice(key.length);
+      const slash = group ? name.indexOf("/") : -1;
+      if (slash < 0) {
+        rows.push({ key: branch.ref, label: name, depth: depth + 1, branch });
+        continue;
+      }
+      const folder = name.slice(0, slash);
+      if (!folders.has(folder)) folders.set(folder, []);
+      folders.get(folder)!.push(branch);
+    }
+    for (const [folder, children] of [...folders].sort(([a], [b]) => a.localeCompare(b, locale))) {
+      addGroup(key + folder + "/", folder, children, depth + 1);
+    }
   }
-  const rows = [...groups]
-    .sort(([a], [b]) => a.localeCompare(b, locale))
-    .flatMap(([k, items]): (string | Branch)[] => [k, ...(!search && collapsed.includes(k) ? [] : items)]);
+  for (const [prefix, title] of sections) {
+    if (recent && title !== "localBranches") continue;
+    const items = matches.filter((b) => b.ref.startsWith(prefix));
+    if (items.length) addGroup(prefix, t(title), recent ? items.slice(0, 10) : items, 0);
+  }
   const current = repo.head !== "(initial)" ? { hash: repo.head, name: repo.current } : undefined;
   return (
     <View
@@ -54,17 +80,25 @@ export function BranchList({
               borderRightWidth: 1,
               borderColor: c.border,
             }
-          : { height: 360 }
+          : close
+            ? fill
+            : { height: 360 }
       }
     >
-      <Field value={search} set={set} hint={t("findBranchTagOrHash")} />
+      <Field
+        value={search}
+        set={set}
+        hint={t("findBranchTagOrHash")}
+        autoFocus={!!close && Platform.OS === "web"}
+        onEscape={close}
+      />
       <Strip>
         {target === "branch" && current && (
           <Btn icon="Plus" on={() => show({ kind: "new", from: current })}>
             {t("newBranch")}
           </Btn>
         )}
-        {target === "log" && <Btn on={() => desk.history()}>{t("allBranches")}</Btn>}
+        {target === "log" && <Btn active={!desk.logTip} on={() => desk.history()}>{t("allBranches")}</Btn>}
         <Btn icon="FolderTree" on={() => toggle(!group)} active={group}>
           {t("byPrefix")}
         </Btn>
@@ -82,32 +116,65 @@ export function BranchList({
       </Strip>
       <FlatList
         data={rows}
-        keyExtractor={(x) => (typeof x === "string" ? x : x.ref)}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(row) => row.key}
         ListEmptyComponent={<Note>{t("noMatchingRefs")}</Note>}
-        renderItem={({ item: x }) => {
-          if (typeof x === "string")
+        renderItem={({ item: row }) => {
+          const inset = Math.min(row.depth, side ? 4 : 8) * 14;
+          if ("count" in row) {
+            const root = row.depth === 0;
             return (
-              <MenuRow
-                title={x}
-                detail={String(groups.get(x)?.length)}
-                icon={!search && collapsed.includes(x) ? "ChevronRight" : "ChevronDown"}
-                on={() => fold(collapsed.includes(x) ? collapsed.filter((y) => y !== x) : [...collapsed, x])}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={row.label}
+                accessibilityState={{ expanded: row.open }}
+                disabled={!!query}
+                onPress={() =>
+                  fold((prev) =>
+                    prev.includes(row.key) ? prev.filter((key) => key !== row.key) : [...prev, row.key],
+                  )
+                }
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingStart: 10 + inset,
+                  paddingEnd: 14,
+                  minHeight: root ? 36 : 32,
+                  backgroundColor: pressed || hovered ? c.selected : root ? c.surface2 : undefined,
+                })}
+              >
+                <Icon name={row.open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+                {!root && (
+                  <Icon name={row.open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
+                )}
+                <Label grow bold={root}>
+                  {row.label}
+                </Label>
+                <Label color={c.foregroundMuted}>{row.count}</Label>
+              </Pressable>
             );
-          const active = x.ref === "refs/heads/" + repo.current;
+          }
+          const x = row.branch;
+          const checkedOut = x.ref === "refs/heads/" + repo.current;
+          const active = target === "log" ? x.ref === desk.logTip?.ref : checkedOut;
           return (
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingLeft: 6,
+                paddingStart: inset,
+                backgroundColor: side && active ? c.selected : undefined,
               }}
             >
+              {side && active && (
+                <View style={{ position: "absolute", start: 0, width: 3, top: 2, bottom: 2, backgroundColor: c.link }} />
+              )}
               <View style={fill}>
                 <MenuRow
-                  title={x.name}
+                  title={row.label}
                   active={active}
-                  icon={active ? "Check" : x.ref.startsWith("refs/tags/") ? "Tag" : "GitBranch"}
+                  icon={checkedOut ? "Check" : x.ref.startsWith("refs/tags/") ? "Tag" : "GitBranch"}
                   detail={side ? undefined : x.upstream || short(x.hash)}
                   on={() => pick(target, x)}
                 />
@@ -117,7 +184,9 @@ export function BranchList({
                   {desk.favorites.includes(x.ref) ? "★" : "☆"}
                 </Btn>
               )}
-              {side && <Btn on={() => show({ kind: "branch", branch: x })}>···</Btn>}
+              {side && (
+                <MenuButton on={(anchor) => show({ kind: "branch", branch: x, anchor })}>···</MenuButton>
+              )}
             </View>
           );
         }}
@@ -148,8 +217,12 @@ export function BranchDialog({
   const merged = refs?.branches.filter((x) => x.merged && x.name !== r.current) ?? [];
   if (p.kind === "refs")
     return (
-      <Dialog
-        title={
+      <Menu
+        list
+        anchor={p.anchor}
+        width={510}
+        height={p.target === "branch" ? 470 : 420}
+        label={
           {
             branch: t("gitBranches"),
             left: t("leftRevision"),
@@ -159,7 +232,7 @@ export function BranchDialog({
         }
         close={close}
       >
-        <BranchList desk={desk} target={p.target} />
+        <BranchList desk={desk} target={p.target} close={close} />
         {p.target === "branch" && (
           <Bar wrap>
             <Btn on={() => show({ kind: "remotes" })}>{t("manageRemotes")}</Btn>
@@ -180,7 +253,7 @@ export function BranchDialog({
             )}
           </Bar>
         )}
-      </Dialog>
+      </Menu>
     );
   if (p.kind === "new") {
     const from: Choice = p.from;
@@ -247,13 +320,16 @@ export function BranchDialog({
     isTag = b.ref.startsWith("refs/tags/"),
     current = local && b.name === r.current;
   const ref = b.ref,
-    here = { name: r.current, hash: r.head };
+    here = { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
   const upstream = refs?.remotes?.find((x) => b.name.startsWith(x.name + "/"));
   return (
-    <Dialog
-      title={b.name + "   ·   " + short(b.hash)}
+    <Menu
+      anchor={p.anchor}
+      width={510}
+      height={470}
+      label={b.name + "   ·   " + short(b.hash)}
       close={close}
-      back={() => show({ kind: "refs", target: "branch" })}
+      back={() => show({ kind: "refs", target: "branch", anchor: p.anchor })}
     >
       {!current && (
         <MenuRow
@@ -456,6 +532,6 @@ export function BranchDialog({
           </Bar>
         </>
       )}
-    </Dialog>
+    </Menu>
   );
 }

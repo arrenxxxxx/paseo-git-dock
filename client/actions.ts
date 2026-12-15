@@ -1,27 +1,30 @@
+import type { Anchor } from "./Menu";
 import type { RpcOutput } from "@getpaseo/plugin";
 import type { Branch, Operation, Inspection, Repo, refs, Range } from "../shared/api";
-export type Choice = { name: string; hash: string };
+export type Choice = { name: string; hash: string; ref?: string };
 export type Popup =
   | {
       kind: "refs";
       target: "branch" | "left" | "right" | "log";
-      selected?: Branch;
+      anchor: Anchor;
     }
   | { kind: "split"; path: string }
   | { kind: "command"; text: string }
   | { kind: "new"; from: Choice }
-  | { kind: "branch"; branch: Branch }
+  | { kind: "branch"; branch: Branch; anchor: Anchor }
   | { kind: "push" | "pull" | "fetch"; hash?: string; target?: string }
   | { kind: "stash"; paths?: string[] }
-  | { kind: "tools" | "remotes" | "worktrees" | "patch" }
+  | { kind: "tools"; anchor: Anchor }
+  | { kind: "remotes" | "worktrees" | "patch" }
   | { kind: "ignored" | "reflog" }
-  | { kind: "commit"; hash: string }
+  | { kind: "commit"; hash: string; anchor: Anchor }
   | { kind: "rewrite"; hash: string }
   | { kind: "read"; query: Inspection; title: string }
   | { kind: "tree"; hash: string }
   | { kind: "versions"; path: string }
   | { kind: "export"; range?: Range; staged?: boolean; path?: string };
 export type DeskActions = {
+  logTip?: Choice;
   favorites: string[];
   favorite: (ref: string) => void;
   repo: Repo;

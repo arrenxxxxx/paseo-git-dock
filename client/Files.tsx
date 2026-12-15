@@ -1,9 +1,10 @@
+import { Menu } from "./Menu";
 import { useLabels } from "./i18n";
 import { useMemo, useState, useContext } from "react";
-import { Modal, Platform, View, Pressable, Text, useWindowDimensions } from "react-native";
-import { ScrollView, FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { Platform, View, Pressable, Text } from "react-native";
+import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
-import { Label, Bar, Btn, Note, Theme, fill, Field } from "./ui";
+import { Label, Btn, Note, Theme, fill, Field, sans } from "./ui";
 import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
 
 export function Files({
@@ -14,10 +15,12 @@ export function Files({
   choose,
   openDiff,
   stage,
+  rollback,
   extra,
   checked,
   check,
 }: {
+  rollback?: (paths: string[], folder: string) => void;
   extra?: (f: Entry, indexed: boolean) => [string, string, () => void][];
   checked?: string[];
   check?: (path: string) => void;
@@ -38,7 +41,6 @@ export function Files({
     [closed, setClosed] = useState(new Set<string>());
   const local = !!stage;
   const toast = useToast();
-  const screen = useWindowDimensions();
   const [target, setTarget] = useState<{ key: string; x: number; y: number }>();
   const close = () => setTarget(undefined);
   const rows = useMemo(
@@ -52,7 +54,7 @@ export function Files({
   );
   const visible = useMemo(() => visibleRows(rows, closed), [rows, closed]);
   const current = target && visible.find((row) => row.key === target.key);
-  const menu = current?.kind === "file" ? current : undefined;
+  const menu = current?.kind === "file" || (current?.kind === "folder" && current.rollback.length) ? current : undefined;
   function item(label: string, icon: string, action: () => void, disabled = false) {
     return (
       <Pressable
@@ -82,11 +84,17 @@ export function Files({
   const size = theme.fontSize?.sm ?? 13;
   return (
     <View style={fill}>
-      <Bar>
-        <Label grow bold>
-          {t("filesCount") + " "}
-          {files.length}
-        </Label>
+      <View style={{ flexDirection: "row", alignItems: "center", paddingEnd: 6, paddingVertical: 2 }}>
+        <View style={fill}>
+          <Field
+            value={filter}
+            set={(s) => {
+              setFilter(s);
+              setClosed(new Set());
+            }}
+            hint={t("filterPaths")}
+          />
+        </View>
         <Btn
           icon={flat ? "FolderTree" : "List"}
           on={() => {
@@ -109,27 +117,38 @@ export function Files({
             {collapsed ? t("expand") : t("collapse")}
           </Btn>
         )}
-      </Bar>
-      <Field
-        value={filter}
-        set={(s) => {
-          setFilter(s);
-          setClosed(new Set());
-        }}
-        hint={t("filterPaths")}
-      />
+      </View>
       <FlatList
+        contentContainerStyle={{ paddingBottom: 8 }}
         data={visible}
         keyExtractor={(r) => r.key}
         ListEmptyComponent={<Note>{filter ? t("noMatches") : t("noChangedFiles")}</Note>}
         renderItem={({ item: r }) => {
-          const inset = 6 + Math.min(5, r.depth) * 12;
+          const inset = 10 + Math.min(5, r.depth) * 9;
+          const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
+          const context =
+            Platform.OS === "web"
+              ? {
+                  onContextMenu(event: React.MouseEvent) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openMenu(event.clientX, event.clientY);
+                  },
+                }
+              : {};
           if (r.kind !== "file") {
+            const canOpen = r.kind === "folder" && rollback && r.rollback.length > 0;
             const open = !closed.has(r.key);
             const name =
               r.kind === "group" ? t(r.label as "staged" | "unstaged" | "untracked" | "conflict") : r.label;
             return (
               <Pressable
+                {...(canOpen ? context : {})}
+                onLongPress={
+                  canOpen && Platform.OS !== "web"
+                    ? (e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)
+                    : undefined
+                }
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
                 accessibilityLabel={name}
@@ -144,8 +163,10 @@ export function Files({
                   gap: 4,
                   paddingLeft: inset,
                   paddingRight: 8,
-                  minHeight: 26,
-                  backgroundColor: r.kind === "group" ? c.surface1 : undefined,
+                  minHeight: r.kind === "group" ? 36 : 29,
+                  marginHorizontal: 5,
+                  borderRadius: 6,
+                  backgroundColor: menu?.key === r.key ? c.surface2 : undefined,
                 }}
               >
                 <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
@@ -156,15 +177,30 @@ export function Files({
                   numberOfLines={1}
                   ellipsizeMode="middle"
                   style={{
-                    fontSize: size,
-                    color: c.foreground,
+                    fontFamily: sans,
+                    fontSize: r.kind === "group" ? size : size - 1,
+                    color: c.foregroundMuted,
                     fontWeight: r.kind === "group" ? "600" : "400",
                     flexShrink: 1,
                   }}
                 >
                   {name}
                 </Text>
-                <Label color={c.foregroundMuted}> {r.count}</Label>
+                {r.kind === "group" ? (
+                  <View
+                    style={{
+                      borderRadius: 6,
+                      paddingHorizontal: 6,
+                      paddingVertical: 1,
+                      backgroundColor: c.surface2,
+                      marginStart: 4,
+                    }}
+                  >
+                    <Label color={c.foregroundMuted}>{r.count}</Label>
+                  </View>
+                ) : (
+                  <Label color={c.foregroundMuted}> {r.count}</Label>
+                )}
               </Pressable>
             );
           }
@@ -172,37 +208,27 @@ export function Files({
             active = selected === f.path && (!local || indexed === r.indexed);
           const [status, color] =
             r.status === "?"
-              ? [t("untracked"), c.statusDanger]
+              ? [t("untracked"), c.statusWarning]
               : r.status === "U"
                 ? [t("conflict"), c.statusWarning]
                 : r.status === "A"
                   ? [t("added"), c.statusSuccess]
                   : r.status === "D"
-                    ? [t("delete"), c.foregroundMuted]
-                    : [t("modified"), c.accent];
+                    ? [t("delete"), c.statusDanger]
+                    : [t("modified"), c.link];
           const action = t(stageAction(f, r.indexed));
-          const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
-          const context =
-            Platform.OS === "web"
-              ? {
-                  onContextMenu(event: React.MouseEvent) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    openMenu(event.clientX, event.clientY);
-                  },
-                }
-              : {};
           return (
             <View
               {...context}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingLeft: inset + 3,
+                paddingLeft: inset,
                 paddingRight: 4,
-                backgroundColor: active || menu?.key === r.key ? c.surface2 : undefined,
-                borderLeftWidth: 2,
-                borderColor: active ? c.accent : "transparent",
+                minHeight: 32,
+                marginHorizontal: 6,
+                borderRadius: 6,
+                backgroundColor: active ? c.selected : menu?.key === r.key ? c.surface2 : undefined,
               }}
             >
               {check && r.status !== "U" && (
@@ -214,6 +240,9 @@ export function Files({
                   />
                 </Pressable>
               )}
+              <Text style={{ color, width: 19, fontFamily: sans, fontWeight: "600", fontSize: size - 1 }}>
+                {r.status}
+              </Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
@@ -228,8 +257,8 @@ export function Files({
                   ...fill,
                   flexDirection: "row",
                   alignItems: "center",
-                  minHeight: 26,
-                  gap: 6,
+                  minHeight: 32,
+                  gap: 7,
                 }}
               >
                 <Icon name={fileType(r.label)} color={color} size={15} />
@@ -238,8 +267,10 @@ export function Files({
                   ellipsizeMode="middle"
                   style={{
                     fontSize: size,
-                    color,
-                    maxWidth: r.parent ? "72%" : "90%",
+                    fontFamily: sans,
+                    color: c.foreground,
+                    fontWeight: active ? "600" : "400",
+                    maxWidth: r.parent ? "72%" : undefined,
                     flexShrink: 1,
                     textDecorationLine: r.status === "D" ? "line-through" : "none",
                   }}
@@ -252,6 +283,7 @@ export function Files({
                     ellipsizeMode="head"
                     style={{
                       fontSize: size - 1,
+                      fontFamily: sans,
                       flex: 1,
                       color: c.foregroundMuted,
                     }}
@@ -292,64 +324,45 @@ export function Files({
         }}
       />
       {target && menu && (
-        <Modal transparent visible onRequestClose={close} animationType="none">
-          <View style={fill}>
-            <Pressable
-              accessibilityLabel={t("closeFileMenu")}
-              style={{
-                position: "absolute",
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: 0,
-              }}
-              onPress={close}
-            />
-            <View
-              accessibilityRole="menu"
-              accessibilityLabel={menu.label}
-              style={{
-                position: "absolute",
-                width: Math.min(224, screen.width - 16),
-                left: Math.max(8, Math.min(target.x, screen.width - 232)),
-                top: Math.max(8, Math.min(target.y, screen.height - 460)),
-                backgroundColor: c.surface1,
-                borderColor: c.border,
-                borderWidth: 1,
-                borderRadius: 7,
-                paddingVertical: 5,
-                maxHeight: Math.min(450, screen.height - 16),
-              }}
-            >
-              <ScrollView>
-                <View
-                  style={{
-                    paddingHorizontal: 12,
-                    paddingVertical: 5,
-                    borderBottomWidth: 1,
-                    borderColor: c.border,
-                  }}
-                >
-                  <Label color={c.foregroundMuted}>{menu.label}</Label>
-                </View>
-                {item(t("showDiff"), "GitCompare", () => openDiff(menu.file, menu.indexed))}
-                {stage &&
-                  item(
-                    t(stageAction(menu.file, menu.indexed)),
-                    menu.status === "U" ? "TriangleAlert" : menu.indexed ? "Minus" : "Plus",
-                    () => stage(menu.file, !menu.indexed),
-                    busy,
-                  )}
-                {item(t("copyRelativePath"), "Copy", () => {
-                  void copyText(menu.file.path).catch(() => toast.error(t("copyFailed")));
-                })}
-                {extra?.(menu.file, menu.indexed).map(([title, icon, action]) => (
-                  <View key={title}>{item(title, icon, action, busy)}</View>
-                ))}
-              </ScrollView>
-            </View>
+        <Menu
+          label={menu.label}
+          anchor={target}
+          close={close}
+          closeLabel={t("closeFileMenu")}
+          width={274}
+          height={menu.kind === "folder" ? 90 : 450}
+        >
+          <View
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 5,
+              borderBottomWidth: 1,
+              borderColor: c.border,
+            }}
+          >
+            <Label color={c.foregroundMuted}>{menu.label}</Label>
           </View>
-        </Modal>
+          {menu.kind === "folder" ? (
+            item(t("rollback") + "…", "Undo", () => rollback?.(menu.rollback, menu.path), busy)
+          ) : (
+            <>
+              {item(t("showDiff"), "GitCompare", () => openDiff(menu.file, menu.indexed))}
+              {stage &&
+                item(
+                  t(stageAction(menu.file, menu.indexed)),
+                  menu.status === "U" ? "TriangleAlert" : menu.indexed ? "Minus" : "Plus",
+                  () => stage(menu.file, !menu.indexed),
+                  busy,
+                )}
+              {item(t("copyRelativePath"), "Copy", () => {
+                void copyText(menu.file.path).catch(() => toast.error(t("copyFailed")));
+              })}
+              {extra?.(menu.file, menu.indexed).map(([title, icon, action]) => (
+                <View key={title}>{item(title, icon, action, busy)}</View>
+              ))}
+            </>
+          )}
+        </Menu>
       )}
     </View>
   );

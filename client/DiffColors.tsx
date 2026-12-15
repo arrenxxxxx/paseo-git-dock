@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { View, Pressable } from "react-native";
 import type { SettingsState } from "@getpaseo/plugin/client";
-import { Bar, Btn, Dialog, Field, Label, Note, Tab, fill, useColors } from "./ui";
+import { Theme, Bar, Btn, Dialog, Field, Label, Note, Tab, fill, useColors } from "./ui";
 import { useLabels } from "./i18n";
 import { colorModes, defaults, diffColors, hex, themeMode, type Palette } from "./diff-colors";
 
@@ -15,11 +15,12 @@ export function ColorButton({
   preview: (palette: Palette) => ReactNode;
 }) {
   const { t } = useLabels();
+  const c = useColors();
   const [opened, open] = useState(false);
   const close = () => open(false);
   return (
     <>
-      <Btn icon="Palette" disabled={settings.status === "loading"} on={() => open(true)}>
+      <Btn color={c.link} icon="Palette" disabled={settings.status === "loading"} on={() => open(true)}>
         {t("diffColors")}
       </Btn>
       {opened && settings.status === "ready" && (
@@ -56,7 +57,7 @@ function Editor({
   const c = useColors();
   const [revision] = useState(settings.revision);
   const [draft, setDraft] = useState(settings.values);
-  const mode = themeMode(c.surface0, draft.mode);
+  const mode = themeMode(useContext(Theme).hostSurface, draft.mode);
   const [key, select] = useState<keyof Palette>("modified");
   const colors = draft[mode];
   const valid = hex.test(colors[key]);

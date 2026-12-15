@@ -2,10 +2,10 @@ import type { Filters } from "./api";
 export function logArgs(limit: number, tip?: string, exclude?: string, f: Filters = {}) {
   return [
     "log",
-    "--graph",
+    "--parents",
     "--date-order",
     "--decorate=short",
-    "--format=%x1f%H%x1f%as%x1f%an%x1f%D%x1f%s",
+    "--format=%P%x1f%H%x1f%as%x1f%an%x1f%D%x1f%s",
     "-n",
     String(limit),
     ...(f.author ? ["--author=" + f.author] : []),

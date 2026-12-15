@@ -34,7 +34,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     for (const fn of listeners) fn();
   };
   const subscribers = new Set<() => void>();
-  let saved: any;
+  const saved = new Map<string, any>();
   const calls: any[] = [];
   const targets: any[] = [];
   const panels: Record<string, any> = {};
@@ -58,17 +58,27 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
         }));
       case "desk.refs":
         return {
-          branches: [{ name: "topic", ref: "refs/heads/topic", hash: topic, upstream: "" }],
+          branches: [
+            { name: "main", ref: "refs/heads/main", hash: main, upstream: "" },
+            { name: "topic", ref: "refs/heads/topic", hash: topic, upstream: "" },
+            { name: "feature/login", ref: "refs/heads/feature/login", hash: main, upstream: "" },
+            { name: "origin/feature/login", ref: "refs/remotes/origin/feature/login", hash: topic, upstream: "" },
+            { name: "origin/release/v2", ref: "refs/remotes/origin/release/v2", hash: main, upstream: "" },
+            { name: "v1", ref: "refs/tags/v1", hash: main, upstream: "" },
+          ],
           stashes: [],
         };
       case "desk.changed":
         return [{ path: "src/index.ts", status: "M" }];
+      case "desk.inspect":
+        if (q.query.kind === "restoreVersion") return main;
+        return "Test commit details";
       case "desk.patch":
         return { text: patchText, version: main };
       case "desk.run":
         return "ok";
       case "desk.log":
-        return "* \x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
+        return "\x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
       default:
         throw Error(contract.name);
     }
@@ -86,20 +96,20 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     "@getpaseo/plugin/client": {
       useRpc: wire,
       useSettings: (doc: any) => {
-        saved ??= { values: doc.schema.parse({}), revision: "0" };
+        if (!saved.has(doc.id)) saved.set(doc.id, { values: doc.schema.parse({}), revision: "0" });
         const state = React.useSyncExternalStore(
           (notify: () => void) => {
             subscribers.add(notify);
             return () => subscribers.delete(notify);
           },
-          () => saved,
+          () => saved.get(doc.id),
         );
         return {
           ...state,
           status: "ready",
           save: async (values: any, revision: string) => {
-            assert.equal(revision, saved.revision);
-            saved = { values: doc.schema.parse(values), revision: String(Number(revision) + 1) };
+            assert.equal(revision, saved.get(doc.id).revision);
+            saved.set(doc.id, { values: doc.schema.parse(values), revision: String(Number(revision) + 1) });
             for (const notify of subscribers) notify();
             return true;
           },
@@ -142,11 +152,11 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
       assert.match(when.scope, bareId);
     },
   });
-  return { Desk: panels.desk.Component, calls, targets, panels, language };
+  return { Desk: panels.desk.Component, calls, targets, panels, language, saved };
 }
 for (const compact of [false, true])
   test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
-    const { Desk, calls, targets, panels, language } = fixture();
+    const { Desk, calls, targets, panels, language, saved } = fixture();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     let ui: any;
     const tick = async () => {
@@ -178,12 +188,87 @@ for (const compact of [false, true])
               tab: {},
             }),
           ),
+          { createNodeMock: () => ({ measureInWindow: (done: Function) => done(620, 40, 100, 32) }) },
         );
       });
       await tick();
       await tick();
+      const surface = (color: string) => ui.root.findAllByType("View").some(
+        (v: any) => v.props.style?.backgroundColor === color,
+      );
+      assert(surface(compact ? "#212630" : "#F5F7FB"));
+      assert.equal(label(ui.root).includes("Git Desk"), !compact);
+      assert.equal(label(ui.root).includes("after"), !compact);
+      if (!compact) assert(surface("#DEEBFF"));
+      const commitField = ui.root.findByProps({ placeholder: "提交说明" });
+      const search = () => ui.root.findByProps({ placeholder: "搜索仓库或当前分支" });
+      const floating = (node: any): boolean =>
+        !!node && (node.props.style?.position === "absolute" || floating(node.parent));
+      const menuAtButton = (name: string) => {
+        const menu = ui.root.findByProps({ accessibilityRole: "menu" });
+        assert.equal(menu.props.accessibilityLabel, name);
+        assert.equal(menu.props.style.top, 76);
+        assert.equal(menu.props.style.left + menu.props.style.width, 792);
+        assert.equal(ui.root.findAllByType("Modal").length, 1);
+      };
+      const dismiss = () => act(async () => ui.root.findByType("Modal").props.onRequestClose());
+      const scans = () => calls.filter(([name]) => name === "desk.scan").length;
+      const beforeDepth = scans();
+      await click("扫描深度");
+      await click("+");
+      assert.equal(scans(), beforeDepth);
+      await click("应用");
+      assert.deepEqual(saved.get("discovery").values.depths, { w: 2 });
+      assert.equal(scans(), beforeDepth + 1);
+      assert.equal(ui.root.findAllByType("Modal").length, 0);
+      await click("alpha");
+      menuAtButton("选择仓库");
+      assert(floating(search()));
+      await act(async () => search().props.onChangeText("beta"));
+      assert.equal(ui.root.findAllByProps({ placeholder: "提交说明" })[0], commitField);
+      await act(async () => search().props.onKeyPress({ nativeEvent: { key: "Escape" } }));
+      assert.equal(ui.root.findAllByProps({ placeholder: "搜索仓库或当前分支" }).length, 0);
+      await click("alpha");
+      assert.equal(search().props.value, "");
+      await act(async () => ui.root.findByProps({ accessibilityLabel: "关闭弹窗" }).props.onPress());
+      assert.equal(ui.root.findByProps({ placeholder: "提交说明" }), commitField);
       await click("alpha");
       await click("beta");
+      await click("更多");
+      menuAtButton("更多");
+      await dismiss();
+      await click("main");
+      menuAtButton("Git 分支");
+      const branchMenu = () => ui.root.findByProps({ accessibilityRole: "menu" });
+      const headings = () => branchMenu().findAllByType("Pressable")
+        .filter((node: any) => node.props.accessibilityState?.expanded !== undefined)
+        .map((node: any) => node.props.accessibilityLabel);
+      assert.deepEqual(headings(), ["本地分支", "远程分支", "标签"]);
+      assert(label(branchMenu()).includes("origin/feature/login"));
+      await click("按前缀");
+      assert.deepEqual(headings(), ["本地分支", "feature", "远程分支", "origin", "feature", "release", "标签"]);
+      assert(!label(branchMenu()).includes("origin/feature"));
+      await click("本地分支");
+      assert.deepEqual(headings(), ["本地分支", "远程分支", "origin", "feature", "release", "标签"]);
+      await click("origin");
+      assert.deepEqual(headings(), ["本地分支", "远程分支", "origin", "标签"]);
+      const findRef = (s: string) => act(async () => branchMenu().findByType("TextInput").props.onChangeText(s));
+      await findRef("origin/feature");
+      assert.deepEqual(headings(), ["远程分支", "origin", "feature"]);
+      await findRef("");
+      assert.deepEqual(headings(), ["本地分支", "远程分支", "origin", "标签"]);
+      await click("本地分支");
+      await click("login");
+      menuAtButton("feature/login   ·   11111111");
+      await click("返回");
+      await click("topic");
+      menuAtButton("topic   ·   22222222");
+      await click("返回");
+      menuAtButton("Git 分支");
+      await click("新建分支");
+      assert.equal(ui.root.findAllByProps({ accessibilityRole: "menu" }).length, 0);
+      assert.equal(ui.root.findAllByType("Modal").length, 1);
+      await click("取消");
       assert(!label(ui.root).includes("??"));
       assert(label(ui.root).includes("core/src/main/java/example"));
       const icons = ui.root.findAllByType("Icon").map((i: any) => i.props.name);
@@ -203,9 +288,9 @@ for (const compact of [false, true])
           .map(([, q]) => q.staged),
         [true, false],
       );
-      const rightClick = async (name: string, n = 0) => {
+      const rightClick = async (name: string, n = 0, type = "View") => {
         const row = ui.root
-          .findAllByType("View")
+          .findAllByType(type)
           .filter((v: any) => v.props.onContextMenu && label(v).includes(name))[n];
         let prevented = false,
           stopped = false;
@@ -263,6 +348,7 @@ for (const compact of [false, true])
       assert(label(ui.root).includes("topic  2222222"));
       assert(label(ui.root).includes("main  1111111"));
       await click("main  1111111");
+      menuAtButton("左侧版本");
       await click("topic");
       const readonly = label(await rightClick("index.ts"));
       assert.match(readonly, /查看差异复制仓库相对路径/);
@@ -336,9 +422,11 @@ for (const compact of [false, true])
       await click(fixedMode);
       await click("保存");
       assert(hasColor(ui, fixedColor) && hasColor(diffUi, fixedColor));
+      assert(surface(compact ? "#F5F7FB" : "#212630"));
       await click("差异配色");
       assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
       await click("随 Paseo 主题切换");
+      assert(label(ui.root.findByType("Modal")).includes("差异配色 · " + (compact ? "深色" : "浅色")));
       await click("保存");
       assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
       await act(async () => diffUi.update(renderDiff(2, !compact)));
@@ -352,7 +440,42 @@ for (const compact of [false, true])
         ),
       );
       await click("日志");
+      await click("所有分支");
+      menuAtButton("日志范围");
+      await dismiss();
+      if (!compact) {
+        const host = ui.root.findAllByType("View").find((v: any) => v.props.onLayout && v.props.style.direction);
+        await act(async () => host.props.onLayout({ nativeEvent: { layout: { width: 1360 } } }));
+        const branch = (name: string) => ui.root.findAllByType("Pressable").find(
+          (v: any) => v.props.accessibilityRole === "menuitem" && label(v) === name,
+        );
+        await act(async () => branch("origin/feature/login").props.onPress());
+        await tick();
+        assert(branch("origin/feature/login").props.accessibilityState.selected);
+        assert(!branch("topic").props.accessibilityState.selected);
+        assert(!branch("main").props.accessibilityState.selected);
+        assert.equal(branch("main").findByType("Icon").props.name, "Check");
+        await act(async () => branch("topic").props.onPress());
+        assert(branch("topic").props.accessibilityState.selected);
+        assert(!branch("origin/feature/login").props.accessibilityState.selected);
+      }
       await click("Test commit");
+      const splitter = () => ui.root.findByProps({ accessibilityLabel: "调整提交详情高度" });
+      await act(async () => splitter().parent.props.onLayout({ nativeEvent: { layout: { height: 710 } } }));
+      const size = () => splitter().props.accessibilityValue.now;
+      const before = size();
+      await act(async () => splitter().props.onResponderGrant({ nativeEvent: { pageY: 400 } }));
+      await act(async () => splitter().props.onResponderMove({ nativeEvent: { pageY: 300 } }));
+      await act(async () => splitter().props.onResponderRelease());
+      assert.equal(size(), before + 100);
+      await act(async () => ui.root.findByProps({ accessibilityLabel: "关闭提交详情" }).props.onPress());
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "调整提交详情高度" }).length, 0);
+      assert(!label(ui.root).includes("提交操作"));
+      await click("Test commit");
+      assert.equal(size(), before + 100);
+      await click("提交操作");
+      menuAtButton("提交 · 22222222");
+      await dismiss();
       await click("index.ts");
       assert(calls.some(([method, q]) => method === "desk.patch" && q.range?.mode === "commit"));
       await click("变更");
@@ -378,6 +501,25 @@ for (const compact of [false, true])
       assert.equal(writes.length, 1);
       assert.equal(writes[0][1].repo, "beta");
       assert.deepEqual(writes[0][1].op, { kind: "stage", paths: ["core/src/main/java/example/Dao.java"] });
+      const folder = () => ui.root.findAllByType("Pressable").find(
+        (v: any) => v.props.accessibilityLabel === "src" && v.props.onContextMenu,
+      );
+      await act(async () => folder().props.onPress());
+      assert.match(label(await rightClick("src", 0, "Pressable")), /回滚/);
+      assert.equal(folder().props.accessibilityState.expanded, false);
+      await click("回滚");
+      const details = label(ui.root.findByType("Modal"));
+      assert.match(details, /src\/.*文件 · 2.*index.ts.*partial.ts/s);
+      assert.doesNotMatch(details, /Dao.java/);
+      await click("取消");
+      assert.equal(calls.filter(([m]) => m === "desk.run").length, 1);
+      await act(async () => ui.root.findByProps({ placeholder: "过滤路径" }).props.onChangeText("index"));
+      await rightClick("src", 0, "Pressable");
+      await click("回滚");
+      await click("确认回滚");
+      assert.deepEqual(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op, {
+        kind: "restorePaths", paths: ["src/index.ts"], version: main,
+      });
       await click("日志");
       await click("Fetch");
       assert.equal(calls.filter(([m, q]) => m === "desk.run" && q.op.kind === "fetch").length, 1);
@@ -395,6 +537,8 @@ for (const compact of [false, true])
       assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.mode, "rollback");
       assert.equal(ui.root.findAllByType("Modal").length, 0);
       assert(label(ui.root).indexOf("撤销上一步") < label(ui.root).indexOf("after"));
+      const undoButtons = ui.root.findAllByType("Pressable").filter((btn: any) => label(btn) === "撤销上一步");
+      assert.deepEqual(undoButtons.map(floating), [false, true]);
       await click("选择块");
       await click("暂存所选");
       const previous = calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op;

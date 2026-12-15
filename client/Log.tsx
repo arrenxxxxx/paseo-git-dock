@@ -1,65 +1,68 @@
+import type { Anchor } from "./Menu";
 import { useLabels } from "./i18n";
-import { useState } from "react";
-import { View, Pressable, Text } from "react-native";
+import { useMemo, useState } from "react";
+import { View, Pressable } from "react-native";
 import { FlatList } from "@getpaseo/plugin/client/ui";
-import { Bar, Btn, Label, Field, Note, useColors, fill, mono } from "./ui";
-function Graph({ line }: { line: string }) {
+import { Bar, Btn, Label, Field, Note, useColors, fill } from "./ui";
+import { logGraph } from "./log-graph";
+
+const rowHeight = 26;
+const half = rowHeight / 2;
+type GraphRow = ReturnType<typeof logGraph>["rows"][number];
+
+function Graph({ row, columns }: { row: GraphRow; columns: number }) {
   const c = useColors();
-  const colors = [c.accent, c.statusSuccess, c.statusWarning, c.foregroundMuted];
+  const colors = [c.link, c.statusSuccess, c.statusWarning, c.foregroundMuted, c.statusDanger];
+  const pitch = Math.min(18, 160 / Math.max(1, columns - 1));
+  const x = (column: number) => 7 + column * pitch;
   return (
-    <View style={{ flexDirection: "row", height: 22, alignItems: "center" }}>
-      {Array.from(line, (char, i) => {
-        const color = colors[Math.floor(i / 2) % colors.length];
-        if (char === " ") return <View key={i} style={{ width: 9 }} />;
-        if (char === "*")
-          return (
-            <View
-              key={i}
-              style={{
-                width: 9,
-                height: 22,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <View style={{ width: 2, height: 22, backgroundColor: color }} />
-              <View
-                style={{
-                  position: "absolute",
-                  width: 9,
-                  height: 9,
-                  borderRadius: 5,
-                  backgroundColor: color,
-                }}
-              />
-            </View>
-          );
-        if ("|/\\".includes(char))
-          return (
-            <View key={i} style={{ width: 9, alignItems: "center" }}>
-              <View
-                style={{
-                  width: 2,
-                  height: char === "|" ? 22 : 29,
-                  backgroundColor: color,
-                  transform: [
-                    {
-                      rotate: char === "|" ? "0deg" : char === "/" ? "39deg" : "-39deg",
-                    },
-                  ],
-                }}
-              />
-            </View>
-          );
+    <View style={{ width: x(columns - 1) + 7, height: rowHeight, direction: "ltr" }}>
+      {row.incoming.map((color, column) => (
+        <View
+          key={column}
+          style={{
+            position: "absolute",
+            left: x(column) - 1,
+            top: 0,
+            width: 2,
+            height: half + 0.5,
+            backgroundColor: colors[color % colors.length],
+          }}
+        />
+      ))}
+      {row.edges.map(({ from, to, color }, i) => {
+        const dx = x(to) - x(from);
+        const length = Math.hypot(dx, half);
         return (
-          <Text key={i} style={{ color, fontFamily: mono, width: 9 }}>
-            {char}
-          </Text>
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              left: (x(from) + x(to)) / 2 - 1,
+              top: half + (half - length) / 2 - 0.5,
+              height: length + 1,
+              width: 2,
+              backgroundColor: colors[color % colors.length],
+              transform: [{ rotate: Math.atan2(-dx, half) + "rad" }],
+            }}
+          />
         );
       })}
+      <View
+        style={{
+          position: "absolute",
+          left: x(row.column) - 4,
+          top: half - 4,
+          width: 8,
+          height: 8,
+          borderRadius: 4,
+          backgroundColor: colors[row.color % colors.length],
+        }}
+      />
     </View>
   );
 }
+
 export function Log({
   raw,
   hash,
@@ -71,7 +74,7 @@ export function Log({
   raw: string;
   hash?: string;
   select: (id: string) => void;
-  menu?: (id: string) => void;
+  menu?: (id: string, anchor: Anchor) => void;
   more?: () => void;
   limit: number;
 }) {
@@ -79,63 +82,56 @@ export function Log({
 
   const c = useColors(),
     [filter, set] = useState("");
-  const lines = raw
-    .trimEnd()
-    .split("\n")
-    .filter((l) => l && l.toLowerCase().includes(filter.toLowerCase()));
+  const { rows, columns } = useMemo(() => logGraph(raw, filter), [raw, filter]);
   return (
     <View style={fill}>
       <Field value={filter} set={set} hint={t("searchLoadedCommitsAuthorsBranches")} />
       <FlatList
-        data={lines}
-        keyExtractor={(_, i) => String(i)}
+        data={rows}
+        keyExtractor={(row) => row.id}
         ListEmptyComponent={<Note>{t("noMatchingCommits")}</Note>}
         renderItem={({ item }) => {
-          const [graph, id, date, author, refs, ...subject] = item.split("\x1f");
+          const { id, date, author, refs, subject } = item;
           return (
             <Pressable
-              {...(menu && id
+              {...(menu
                 ? {
                     onContextMenu: (e: React.MouseEvent) => {
                       e.preventDefault();
-                      menu(id);
+                      menu(id, { x: e.clientX, y: e.clientY });
                     },
-                    onLongPress: () => menu(id),
+                    onLongPress: (e) => menu(id, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }),
                   }
                 : {})}
-              disabled={!id}
+              accessibilityState={{ selected: id === hash }}
               onPress={() => select(id)}
               style={{
                 flexDirection: "row",
                 gap: 8,
                 alignItems: "center",
                 paddingHorizontal: 8,
-                minHeight: 22,
-                backgroundColor: id && id === hash ? c.surface2 : undefined,
+                height: rowHeight,
+                backgroundColor: id === hash ? c.selected : undefined,
               }}
             >
-              <Graph line={graph} />
-              {id && (
-                <>
-                  <Label grow>
-                    {refs && <Label color={c.statusSuccess}>{refs} </Label>}
-                    {subject.join(" ")}
-                  </Label>
-                  <Label color={c.foregroundMuted}>
-                    {author.slice(0, 14)} {date}
-                  </Label>
-                  <Label code color={c.accent}>
-                    {id.slice(0, 8)}
-                  </Label>
-                </>
-              )}
+              <Graph row={item} columns={columns} />
+              <Label grow>
+                {refs && <Label color={c.statusSuccess}>{refs} </Label>}
+                {subject}
+              </Label>
+              <Label color={c.foregroundMuted}>
+                {author.slice(0, 14)} {date}
+              </Label>
+              <Label code color={c.link}>
+                {id.slice(0, 8)}
+              </Label>
             </Pressable>
           );
         }}
       />
       <Bar>
         <Label grow>
-          Git {t("log")} · {lines.filter((l) => l.includes("\x1f")).length}
+          Git {t("log")} · {rows.length}
         </Label>
         {more && (
           <Btn on={more} disabled={limit >= 100000}>

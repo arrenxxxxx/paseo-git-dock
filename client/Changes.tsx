@@ -32,6 +32,7 @@ export function CommitBox({
 }) {
   const { t } = useLabels();
 
+  const c = useColors();
   const { repo: r, run, plan } = d;
   const [options, more] = useState(false);
   const [author, name] = useState(""),
@@ -74,47 +75,22 @@ export function CommitBox({
     );
   }
   return (
-    <>
+    <View style={{ borderTopWidth: 1, borderColor: c.border, paddingTop: 3, paddingBottom: 6 }}>
       <Strip>
-        <Btn icon="ListChecks" on={toggle}>
+        <Btn color={c.link} icon="ListChecks" on={toggle}>
           {manual ? t("selectFiles") : t("stagingArea")} · {paths.length}
         </Btn>
-        {manual ? (
+        {manual && (
           <Btn on={() => choose(paths.length ? [] : eligiblePaths)}>
             {paths.length ? t("clear") : t("selectAll")}
           </Btn>
-        ) : (
-          <>
-            <Btn
-              disabled={busy || !eligible.length}
-              on={() => run(t("stageAll"), { kind: "stage", paths: eligiblePaths })}
-            >
-              {t("stageAll")}
-            </Btn>
-            <Btn disabled={busy || !paths.length} on={() => run(t("unstage"), { kind: "unstage", paths })}>
-              {t("unstage")}
-            </Btn>
-          </>
         )}
-      </Strip>
-      <Strip>
-        <Check value={amend} set={set}>
-          {t("amend")}
-        </Check>
         <Btn icon="Settings" active={options} on={() => more(!options)}>
           {t("commitOptions")}
         </Btn>
-        <Btn
-          disabled={!eligible.length}
-          on={() =>
-            d.show({
-              kind: "stash",
-              paths: manual && paths.length ? paths : undefined,
-            })
-          }
-        >
-          {t("stash") + "…"}
-        </Btn>
+        <Check value={amend} set={set}>
+          {t("amend")}
+        </Check>
       </Strip>
       {options && (
         <Dialog
@@ -126,6 +102,42 @@ export function CommitBox({
             </Btn>
           }
         >
+          <Bar wrap>
+            {!manual && (
+              <>
+                <Btn
+                  disabled={busy || !eligible.length}
+                  on={() => {
+                    more(false);
+                    run(t("stageAll"), { kind: "stage", paths: eligiblePaths });
+                  }}
+                >
+                  {t("stageAll")}
+                </Btn>
+                <Btn
+                  disabled={busy || !paths.length}
+                  on={() => {
+                    more(false);
+                    run(t("unstage"), { kind: "unstage", paths });
+                  }}
+                >
+                  {t("unstage")}
+                </Btn>
+              </>
+            )}
+            <Btn
+              disabled={!eligible.length}
+              on={() => {
+                more(false);
+                d.show({
+                  kind: "stash",
+                  paths: manual && paths.length ? paths : undefined,
+                });
+              }}
+            >
+              {t("stash") + "…"}
+            </Btn>
+          </Bar>
           <Field value={author} set={name} hint={t("authorEmailExampleCom")} />
           <Check value={signoff} set={off}>
             {t("addSignedOffBy")}
@@ -150,7 +162,16 @@ export function CommitBox({
         </Dialog>
       )}
       <Field value={message} set={write} hint={t("commitMessage")} multi />
-      <Bar wrap>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 8,
+          alignItems: "center",
+          paddingHorizontal: 10,
+          paddingVertical: 5,
+        }}
+      >
         <Btn active disabled={disabled || (manual && !paths.length && !!r.index)} on={() => commit(false)}>
           {amend ? t("amendCommit") : t("commit")} ({paths.length})
         </Btn>
@@ -160,8 +181,8 @@ export function CommitBox({
         >
           {t("commitAndPush") + "…"}
         </Btn>
-      </Bar>
-    </>
+      </View>
+    </View>
   );
 }
 

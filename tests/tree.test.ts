@@ -2,6 +2,25 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rowsFor, visibleRows } from "../client/file-tree";
 
+test("folder rollback includes nested tracked worktree changes only", () => {
+  const rows = rowsFor([
+    { path: "skills/a/b/test.py", status: " D" },
+    { path: "skills/readme", status: "MM" },
+    { path: "skills/new", status: "??" },
+    { path: "skills/conflict", status: "UU" },
+    { path: "skills/staged", status: "D " },
+    { path: "skills-old/test.py", status: " D" },
+  ], false, true);
+  assert.deepEqual(
+    rows.flatMap((r) => r.kind === "folder" && r.rollback.length ? [[r.path, r.rollback]] : []),
+    [
+      ["skills/", ["skills/a/b/test.py", "skills/readme"]],
+      ["skills/a/b/", ["skills/a/b/test.py"]],
+      ["skills-old/", ["skills-old/test.py"]],
+    ],
+  );
+});
+
 test("single-child folders collapse, while a leaf and a branch point remain separate", () => {
   const prefix = "core/src/main/java/org/example/service/internal";
   const files = [prefix + "/api/one/A.java", prefix + "/dao/two/B.java", prefix + "/Entry.java"].map(

@@ -1,4 +1,4 @@
-import type { Entry } from "../shared/api";
+import { canRestore, type Entry } from "../shared/api";
 
 export const conflicted = (f: Entry) => ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
 export const staged = (f: Entry) => !conflicted(f) && f.status[0] !== " " && f.status[0] !== "?";
@@ -13,10 +13,12 @@ export function stageAction(file: Entry, indexed: boolean) {
 }
 
 type Row = { key: string; depth: number; label: string; indexed: boolean } & (
-  { kind: "group" | "folder"; count: number } | { kind: "file"; file: Entry; parent: string; status: string }
+  | { kind: "group"; count: number }
+  | { kind: "folder"; count: number; path: string; rollback: string[] }
+  | { kind: "file"; file: Entry; parent: string; status: string }
 );
-type Dir = { folders: Map<string, Dir>; files: Entry[]; count: number };
-const directory = (): Dir => ({ folders: new Map(), files: [], count: 0 });
+type Dir = { folders: Map<string, Dir>; files: Entry[]; count: number; rollback: string[] };
+const directory = (): Dir => ({ folders: new Map(), files: [], count: 0, rollback: [] });
 const basename = (f: Entry) => f.path.slice(f.path.lastIndexOf("/") + 1);
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -27,11 +29,13 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
     const root = directory();
     for (const f of entries) {
       let dir = root;
+      const restore = title === "unstaged" && canRestore(f);
       if (!flat)
         for (const segment of f.path.split("/").slice(0, -1)) {
           if (!dir.folders.has(segment)) dir.folders.set(segment, directory());
           dir = dir.folders.get(segment)!;
           dir.count++;
+          if (restore) dir.rollback.push(f.path);
         }
       dir.files.push(f);
     }
@@ -47,9 +51,12 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
           label += "/" + next;
           child = below;
         }
-        const key = prefix + label + "/";
-        rows.push({ kind: "folder", key, label, depth, count: child.count, indexed });
-        visit(child, key, depth + 1);
+        const path = prefix + label + "/";
+        rows.push({
+          kind: "folder", key: title + ":" + path, label, path, depth,
+          count: child.count, indexed, rollback: child.rollback,
+        });
+        visit(child, path, depth + 1);
       }
       for (const file of dir.files.sort(
         (a, b) => order.compare(basename(a), basename(b)) || order.compare(a.path, b.path),
@@ -67,7 +74,7 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
         });
       }
     }
-    visit(root, title + ":", title ? 1 : 0);
+    visit(root, "", title ? 1 : 0);
   }
   if (!local) section("", files);
   else {

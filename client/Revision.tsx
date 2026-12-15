@@ -1,3 +1,4 @@
+import { Menu, type Anchor } from "./Menu";
 import { useLabels } from "./i18n";
 import { useState } from "react";
 import { View, TextInput } from "react-native";
@@ -16,7 +17,7 @@ export function useInspect(d: DeskActions, query: Inspection, enabled = true) {
     retry: false,
   });
 }
-export function CommitMenu({ d, hash }: { d: DeskActions; hash: string }) {
+export function CommitMenu({ d, hash, anchor }: { d: DeskActions; hash: string; anchor: Anchor }) {
   const { t } = useLabels();
 
   const { repo: r, run, plan, show } = d;
@@ -25,7 +26,13 @@ export function CommitMenu({ d, hash }: { d: DeskActions; hash: string }) {
     [noCommit, toggle] = useState(false),
     [mainline, parent] = useState("");
   return (
-    <Dialog title={t("commitTitle") + " " + short(hash)} close={() => show()}>
+    <Menu
+      anchor={anchor}
+      label={t("commitTitle") + " " + short(hash)}
+      width={490}
+      height={520}
+      close={() => show()}
+    >
       <Label wrap>{details.data ?? details.error?.message}</Label>
       <Bar wrap>
         <Btn on={() => void copyText(hash)}>{t("copyHash")}</Btn>
@@ -137,7 +144,7 @@ export function CommitMenu({ d, hash }: { d: DeskActions; hash: string }) {
           )
         }
       />
-    </Dialog>
+    </Menu>
   );
 }
 type Row = Step & { subject: string };
@@ -298,7 +305,13 @@ export function Reader({
                 <MenuRow
                   title={path.slice(path.indexOf("\t") + 1)}
                   detail={short(path)}
-                  on={() => d.show({ kind: "commit", hash: path.split("\t")[0] })}
+                  on={(e) =>
+                    d.show({
+                      kind: "commit",
+                      hash: path.split("\t")[0],
+                      anchor: { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY },
+                    })
+                  }
                 />
               ) : p.kind === "tree" ? (
                 <Bar>

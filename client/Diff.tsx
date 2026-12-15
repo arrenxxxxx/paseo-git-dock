@@ -123,7 +123,7 @@ function CodeRow({
           flexDirection: "row",
           alignItems: "flex-start",
           backgroundColor: row,
-          paddingVertical: 1,
+          paddingVertical: 2,
         }}
       >
         <Pressable
@@ -140,8 +140,8 @@ function CodeRow({
             style={{
               fontFamily: mono,
               fontSize: 12,
-              lineHeight: 18,
-              width: split ? 47 : 83,
+              lineHeight: 20,
+              width: split ? 52 : 83,
               color: active ? c.accentForeground : ink(row, c.foregroundMuted),
               textAlign: "right",
               paddingRight: 7,
@@ -154,7 +154,14 @@ function CodeRow({
         </Pressable>
         <Text
           selectable
-          style={{ fontFamily: mono, fontSize: 12, lineHeight: 18, flex: 1, color: foreground }}
+          style={{
+            fontFamily: mono,
+            fontSize: 13,
+            lineHeight: 20,
+            flex: 1,
+            paddingHorizontal: 5,
+            color: foreground,
+          }}
         >
           {line?.text
             ? spans.map((span, i) =>
@@ -227,7 +234,7 @@ export function Diff({
   return (
     <View style={{ ...fill, backgroundColor: colors.unchanged }}>
       <Bar>
-        <Label grow bold>
+        <Label grow bold code>
           {path}
         </Label>
         {hunks.length > 1 && (
@@ -262,9 +269,9 @@ export function Diff({
       </Bar>
       {(apply || split || arrows) && (
         <Strip>
-          {arrows?.left && <Label color={c.accent}>← {t(arrows.left)}</Label>}
+          {arrows?.left && <Label color={c.statusSuccess}>← {t(arrows.left)} </Label>}
           {arrows && (
-            <Label color={arrows.right === "overwriteBlock" ? c.statusDanger : c.accent}>
+            <Label color={arrows.right === "overwriteBlock" ? c.statusDanger : c.link}>
               → {t(arrows.right)}
             </Label>
           )}
@@ -275,15 +282,19 @@ export function Diff({
                   ? t("selected") + " " + selected.length + " " + t("lines")
                   : t("selectLineNumbers")}
               </Label>
-              <Btn active={!!selected.length} disabled={!selected.length} on={() => apply(selected, false)}>
-                {indexed ? t("unstageSelection") : t("stageSelection")}
-              </Btn>
-              {!indexed && (
-                <Btn danger disabled={!selected.length} on={() => apply(selected, true)}>
-                  {t("discardSelection") + "…"}
-                </Btn>
+              {!!selected.length && (
+                <>
+                  <Btn active on={() => apply(selected, false)}>
+                    {indexed ? t("unstageSelection") : t("stageSelection")}
+                  </Btn>
+                  {!indexed && (
+                    <Btn danger on={() => apply(selected, true)}>
+                      {t("discardSelection") + "…"}
+                    </Btn>
+                  )}
+                  <Btn on={() => mark([])}>{t("clear")}</Btn>
+                </>
               )}
-              {!!selected.length && <Btn on={() => mark([])}>{t("clear")}</Btn>}
             </>
           )}
           {split && (
@@ -310,10 +321,10 @@ export function Diff({
             <View
               style={{
                 backgroundColor: c.surface2,
-                paddingHorizontal: 5,
+                paddingHorizontal: 12,
                 flexDirection: "row",
                 alignItems: "center",
-                minHeight: 25,
+                minHeight: 30,
               }}
             >
               <Label grow code color={c.foregroundMuted}>
