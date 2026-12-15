@@ -1,9 +1,9 @@
 import { useMemo, useState, useContext } from "react";
-import { View, Pressable, Text } from "react-native";
-import { FlatList, Icon } from "@getpaseo/plugin/client/ui";
+import { Modal, Platform, View, Pressable, Text, useWindowDimensions } from "react-native";
+import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
 import { Label, Bar, Btn, Note, Theme, fill, Field } from "./ui";
-import { rowsFor, visibleRows, fileType } from "./file-tree";
+import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
 
 export function Files({
   files,
@@ -26,6 +26,10 @@ export function Files({
     [flat, setFlat] = useState(false),
     [closed, setClosed] = useState(new Set<string>());
   const local = !!stage;
+  const toast = useToast();
+  const screen = useWindowDimensions();
+  const [target, setTarget] = useState<{ key: string; x: number; y: number }>();
+  const close = () => setTarget(undefined);
   const rows = useMemo(
     () =>
       rowsFor(
@@ -36,6 +40,33 @@ export function Files({
     [files, filter, flat, local],
   );
   const visible = useMemo(() => visibleRows(rows, closed), [rows, closed]);
+  const current = target && visible.find((row) => row.key === target.key);
+  const menu = current?.kind === "file" ? current : undefined;
+  function item(label: string, icon: string, action: () => void, disabled = false) {
+    return (
+      <Pressable
+        accessibilityRole="menuitem"
+        accessibilityLabel={label}
+        disabled={disabled}
+        onPress={() => {
+          close();
+          action();
+        }}
+        style={({ pressed }) => ({
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 9,
+          paddingHorizontal: 12,
+          minHeight: 36,
+          opacity: disabled ? 0.5 : 1,
+          backgroundColor: pressed ? c.surface2 : undefined,
+        })}
+      >
+        <Icon name={icon} size={15} color={c.foregroundMuted} />
+        <Label>{label}</Label>
+      </Pressable>
+    );
+  }
   const collapsed = visible.length < rows.length;
   const size = theme.fontSize?.sm ?? 13;
   return (
@@ -135,15 +166,27 @@ export function Files({
                   : r.status === "D"
                     ? ["删除", c.foregroundMuted]
                     : ["修改", c.accent];
-          const action = r.status === "U" ? "标记已解决" : r.indexed ? "取消暂存" : "暂存";
+          const action = stageAction(f, r.indexed);
+          const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
+          const context =
+            Platform.OS === "web"
+              ? {
+                  onContextMenu(event: React.MouseEvent) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openMenu(event.clientX, event.clientY);
+                  },
+                }
+              : {};
           return (
             <View
+              {...context}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
                 paddingLeft: inset + 3,
                 paddingRight: 4,
-                backgroundColor: active ? c.surface2 : undefined,
+                backgroundColor: active || menu?.key === r.key ? c.surface2 : undefined,
                 borderLeftWidth: 2,
                 borderColor: active ? c.accent : "transparent",
               }}
@@ -153,6 +196,11 @@ export function Files({
                 accessibilityState={{ selected: active }}
                 accessibilityLabel={status + " " + f.path}
                 onPress={() => choose(f, r.indexed)}
+                onLongPress={
+                  Platform.OS === "web"
+                    ? undefined
+                    : (e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)
+                }
                 style={{ ...fill, flexDirection: "row", alignItems: "center", minHeight: 26, gap: 6 }}
               >
                 <Icon name={fileType(r.label)} color={color} size={15} />
@@ -179,6 +227,14 @@ export function Files({
                   </Text>
                 )}
               </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={"文件操作 " + f.path}
+                onPress={(e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+                style={{ padding: 5 }}
+              >
+                <Icon name="Ellipsis" size={15} color={c.foregroundMuted} />
+              </Pressable>
               {stage && (
                 <Pressable
                   accessibilityRole="button"
@@ -202,6 +258,54 @@ export function Files({
           );
         }}
       />
+      {target && menu && (
+        <Modal transparent visible onRequestClose={close} animationType="none">
+          <View style={fill}>
+            <Pressable
+              accessibilityLabel="关闭文件菜单"
+              style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}
+              onPress={close}
+            />
+            <View
+              accessibilityRole="menu"
+              accessibilityLabel={menu.label}
+              style={{
+                position: "absolute",
+                width: Math.min(224, screen.width - 16),
+                left: Math.max(8, Math.min(target.x, screen.width - 232)),
+                top: Math.max(8, Math.min(target.y, screen.height - (stage ? 166 : 130))),
+                backgroundColor: c.surface1,
+                borderColor: c.border,
+                borderWidth: 1,
+                borderRadius: 7,
+                paddingVertical: 5,
+              }}
+            >
+              <View
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 5,
+                  borderBottomWidth: 1,
+                  borderColor: c.border,
+                }}
+              >
+                <Label color={c.foregroundMuted}>{menu.label}</Label>
+              </View>
+              {item("查看差异", "GitCompare", () => choose(menu.file, menu.indexed))}
+              {stage &&
+                item(
+                  stageAction(menu.file, menu.indexed),
+                  menu.status === "U" ? "TriangleAlert" : menu.indexed ? "Minus" : "Plus",
+                  () => stage(menu.file, !menu.indexed),
+                  busy,
+                )}
+              {item("复制仓库相对路径", "Copy", () => {
+                void copyText(menu.file.path).catch(() => toast.error("复制失败"));
+              })}
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }

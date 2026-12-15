@@ -3,6 +3,12 @@ import type { Entry } from "../shared/api";
 export const conflicted = (f: Entry) => ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
 export const staged = (f: Entry) => !conflicted(f) && f.status[0] !== " " && f.status[0] !== "?";
 
+export function stageAction(file: Entry, indexed: boolean) {
+  if (conflicted(file)) return "标记已解决";
+  if (indexed) return "取消暂存";
+  return file.status === "??" ? "加入 Git 管理" : "暂存";
+}
+
 type Row = { key: string; depth: number; label: string; indexed: boolean } & (
   { kind: "group" | "folder"; count: number } | { kind: "file"; file: Entry; parent: string; status: string }
 );

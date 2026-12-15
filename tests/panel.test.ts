@@ -47,6 +47,8 @@ function fixture() {
         return [{ path: "src/index.ts", status: "M" }];
       case "desk.patch":
         return { text: "@@ -1 +1 @@\n-before\n+after\n", version: main };
+      case "desk.run":
+        return "ok";
       case "desk.log":
         return "* \x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
       default:
@@ -60,10 +62,13 @@ function fixture() {
       View: "View",
       TextInput: "TextInput",
       Platform: { OS: "web" },
+      Modal: "Modal",
+      useWindowDimensions: () => ({ width: 800, height: 600 }),
     },
     "@getpaseo/plugin/client": { useRpc: wire, useTabState: () => [{ repo: "" }, () => {}] },
     "@getpaseo/plugin/client/ui": {
       Icon: "Icon",
+      useToast: () => ({ error: assert.fail }),
       ScrollView: "ScrollView",
       FlatList: ({ data, renderItem }: any) =>
         h("List", {}, ...data.map((item: any, index: number) => renderItem({ item, index }))),
@@ -131,9 +136,39 @@ for (const compact of [false, true])
           .map(([, q]) => q.staged),
         [true, false],
       );
+      const rightClick = async (name: string, n = 0) => {
+        const row = ui.root
+          .findAllByType("View")
+          .filter((v: any) => v.props.onContextMenu && label(v).includes(name))[n];
+        let prevented = false,
+          stopped = false;
+        await act(async () =>
+          row.props.onContextMenu({
+            clientX: 790,
+            clientY: 590,
+            preventDefault() {
+              prevented = true;
+            },
+            stopPropagation() {
+              stopped = true;
+            },
+          }),
+        );
+        assert(prevented && stopped);
+        return ui.root.findByType("Modal");
+      };
+      const dismiss = async () => act(async () => ui.root.findByType("Modal").props.onRequestClose());
+      assert.match(label(await rightClick("partial.ts")), /取消暂存/);
+      await dismiss();
+      assert.match(label(await rightClick("partial.ts", 1)), /查看差异暂存/);
+      await dismiss();
       await click("比较");
       await click("main  1111111");
       await click("topic");
+      const readonly = label(await rightClick("index.ts"));
+      assert.match(readonly, /查看差异复制仓库相对路径/);
+      assert.doesNotMatch(readonly, /暂存|加入 Git/);
+      await dismiss();
       await click("index.ts");
       assert.match(label(ui.root), /after/);
       assert(
@@ -151,6 +186,15 @@ for (const compact of [false, true])
       await click("回滚");
       await click("取消");
       assert(!calls.some(([m]) => m === "desk.run"));
+      if (compact) await click("返回");
+      const menu = await rightClick("Dao.java");
+      assert.match(label(menu), /加入 Git 管理/);
+      await act(async () => menu.findByProps({ accessibilityLabel: "加入 Git 管理" }).props.onPress());
+      await tick();
+      const writes = calls.filter(([method]) => method === "desk.run");
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0][1].repo, "beta");
+      assert.deepEqual(writes[0][1].op, { kind: "stage", paths: ["core/src/main/java/example/Dao.java"] });
     } finally {
       await act(async () => ui?.unmount());
       client.clear();

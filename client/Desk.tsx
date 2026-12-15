@@ -8,7 +8,7 @@ import { z } from "zod";
 import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
 import { Theme, Label, Bar, Btn, Strip, Field, Note, useColors, fill } from "./ui";
-import { conflicted, staged } from "./file-tree";
+import { conflicted, staged, stageAction } from "./file-tree";
 import { Files } from "./Files";
 import { Diff } from "./Diff";
 import { Log } from "./Log";
@@ -263,7 +263,7 @@ function Workspace({
     void execute({
       current: r.current,
       head: r.head,
-      title: add ? "暂存" : "取消暂存",
+      title: stageAction(f, !add),
       details: "",
       op: { kind: add ? "stage" : "unstage", paths: [f.path] },
     });
@@ -314,7 +314,7 @@ function Workspace({
             <Btn disabled={!staged(file)} active={index} on={() => setIndex(true)}>
               已暂存
             </Btn>
-            <Btn on={() => stage(file, !index)}>{index ? "− 取消暂存" : "+ 暂存"}</Btn>
+            <Btn on={() => stage(file, !index)}>{stageAction(file, index)}</Btn>
             {!index && patch.data && /^[ MAD][MD]$/.test(file.status) && (
               <Btn
                 danger
