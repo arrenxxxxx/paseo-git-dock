@@ -1,5 +1,13 @@
+import { logArgs } from "../shared/log";
+import { useLabels } from "./i18n";
 import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import { useRpc, useTabState, useWorkspaceLayout } from "@getpaseo/plugin/client";
+import {
+  useRpc,
+  useActionScope,
+  useActionHandler,
+  useTabState,
+  useWorkspaceLayout,
+} from "@getpaseo/plugin/client";
 import { ScrollView, FlatList } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -7,20 +15,29 @@ import { View, Pressable } from "react-native";
 import { z } from "zod";
 import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
-import { Theme, Label, Bar, Btn, Strip, Field, Note, useColors, fill } from "./ui";
-import { conflicted, staged, stageAction } from "./file-tree";
+import { BranchList, BranchDialog } from "./Branches";
+import { CommitBox, StashForm, StashList } from "./Changes";
+import { Init, Sync, Manage } from "./Sync";
+import { Split, CommitMenu, Reader, Rewrite, PatchForm } from "./Revision";
+import { short, type Choice, type DeskActions, type Popup } from "./actions";
+import { Dialog, MenuRow, Tab, Theme, Label, Bar, Btn, Strip, Field, Note, useColors, fill } from "./ui";
+import { conflicted, hasHistory, hasThreeVersions, staged, stageAction } from "./file-tree";
 import { Files } from "./Files";
 import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
+import { useBlockActions } from "./BlockActions";
 import { Log } from "./Log";
 
 const tabSchema = z.object({ repo: z.string() });
 export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelProps) {
+  const { t, locale } = useLabels();
+
   const [saved, save] = useTabState(tab, tabSchema, { repo: "" });
   const [picked, pick] = useState<string>();
   const [size, width] = useState(0);
   const [show, toggle] = useState(false);
   const [filter, set] = useState("");
+  const [init, create] = useState(false);
   const [revision, bump] = useState(0);
   const scan = useRpc(api.scan);
   const list = useQuery({
@@ -44,26 +61,46 @@ export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelPr
     <Theme.Provider value={theme}>
       <View
         onLayout={(e) => width(e.nativeEvent.layout.width)}
-        style={{ ...fill, backgroundColor: theme.colors.surface0 }}
+        style={{
+          ...fill,
+          direction: locale === "ar" ? "rtl" : "ltr",
+          backgroundColor: theme.colors.surface0,
+        }}
       >
         <Bar>
           <Btn icon="Layers" wide active={show} on={() => toggle(!show)}>
-            {active?.name ?? "选择仓库"} · {rows.length} repos
+            {active?.name ?? t("selectRepository")} · {rows.length}
+            {" " + t("repos")}
           </Btn>
           {active && !narrow && (
             <Label grow color={theme.colors.foregroundMuted}>
               {active.current} {active.tracking}
             </Label>
           )}
+          <Btn icon="Plus" on={() => create(true)}>
+            {t("repository")}
+          </Btn>
           <Btn icon="RefreshCw" on={refresh} disabled={list.isFetching}>
-            {list.isFetching ? "扫描中…" : "刷新"}
+            {list.isFetching ? t("scanning") + "…" : t("refresh")}
           </Btn>
         </Bar>
+        {init && (
+          <Init
+            workspaceId={workspaceId}
+            close={() => create(false)}
+            done={(repo) => {
+              create(false);
+              pick(repo);
+              save({ repo });
+              refresh();
+            }}
+          />
+        )}
         {list.error && <Note error>{list.error.message}</Note>}
-        {!list.isPending && !rows.length && <Note>未发现仓库。打开 Git 根目录或包含多个仓库的父目录。</Note>}
+        {!list.isPending && !rows.length && <Note>{t("noRepo")}</Note>}
         {(show || !active) && rows.length > 0 && (
           <View style={{ maxHeight: "55%", backgroundColor: theme.colors.surface1 }}>
-            <Field value={filter} set={set} hint="搜索仓库或当前分支" />
+            <Field value={filter} set={set} hint={t("searchRepositoriesOrBranches")} />
             <FlatList
               data={rows.filter((r) =>
                 (r.name + " " + r.current).toLowerCase().includes(filter.toLowerCase()),
@@ -91,7 +128,7 @@ export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelPr
                     {r.current}
                   </Label>
                   <Label color={r.error ? theme.colors.statusDanger : theme.colors.statusSuccess}>
-                    {r.error ? "!" : r.files.length + " files"}
+                    {r.error ? "!" : t("filesCount") + " " + r.files.length}
                   </Label>
                 </Pressable>
               )}
@@ -105,6 +142,14 @@ export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelPr
             <Workspace
               key={workspaceId + ":" + active.repo}
               {...{ workspaceId, repo: active, revision, refresh, narrow }}
+              wide={!narrow && size >= 1050}
+              openTree={(path) => {
+                const child = rows.find((x) => x.repo === path);
+                if (child) {
+                  pick(child.repo);
+                  save({ repo: child.repo });
+                } else toggle(true);
+              }}
             />
           ))}
       </View>
@@ -112,83 +157,107 @@ export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelPr
   );
 }
 
-type Mode = "变更" | "日志" | "比较" | "分支";
-type Choice = { name: string; hash: string };
-type Picker = "left" | "right" | "log" | "branch";
-type Confirm = { title: string; op: Operation; details: string; head: string; current: string };
-function Workspace({
-  workspaceId,
-  repo: r,
-  revision,
-  refresh,
-  narrow,
-}: {
+type Mode = "changes" | "log" | "compare" | "stash" | "console";
+type Confirm = {
+  title: string;
+  op: Operation;
+  details: string;
+  head: string;
+  current: string;
+};
+type Props = {
   workspaceId: string;
   repo: Repo;
   revision: number;
   refresh: () => void;
   narrow: boolean;
-}) {
+  wide: boolean;
+  openTree: (path: string) => void;
+};
+const initial = "(initial)";
+const tabs: Mode[] = ["changes", "log", "compare", "stash", "console"];
+function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, openTree }: Props) {
+  const { t, feedback, locale } = useLabels();
+
   const c = useColors(),
     scope = { workspaceId, repo: r.repo };
   const panels = useWorkspaceLayout(workspaceId);
   const key = ["git-desk-data", workspaceId, r.repo, revision, r.head];
-  const [mode, modeTo] = useState<Mode>("变更"),
-    [picker, open] = useState<Picker>(),
-    [search, find] = useState("");
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [message, write] = useState<string>(),
+    [amend, setAmend] = useState(false);
+  const [mode, switchTo] = useState<Mode>("changes"),
+    [popup, show] = useState<Popup>(),
+    [confirm, ask] = useState<Confirm>();
   const [left, setLeft] = useState<Choice>(),
     [right, setRight] = useState<Choice>(),
+    [local, working] = useState(false),
     [fork, setFork] = useState(false);
-  const [branch, setBranch] = useState<Branch>(),
+  const [direction, direct] = useState<"left" | "right">(),
     [tip, setTip] = useState<Choice>(),
     [commit, select] = useState<string>(),
     [pin, setPin] = useState<string>(),
     [limit, more] = useState(150);
+  const [filters, filter] = useState<api.Filters>({}),
+    [draft, edit] = useState<api.Filters>(),
+    [sidebar, side] = useState(true);
   const [path, setPath] = useState(""),
-    [index, setIndex] = useState(false),
-    [name, setName] = useState(""),
-    [msg, setMsg] = useState("");
-  const [tag, setTag] = useState(""),
-    [direction, direct] = useState<"left" | "right">();
-  const [confirm, ask] = useState<Confirm>(),
-    [busy, lock] = useState(false),
+    [preferIndex, setIndex] = useState(false),
+    [stash, setStash] = useState<string>();
+  const [running, lock] = useState(""),
     [notice, report] = useState(""),
-    [failure, fail] = useState(false);
+    [failure, fail] = useState(false),
+    [journal, record] = useState<string[]>([]);
+  const blocks = useBlockActions(workspaceId, r, !!running, c);
+  const busy = running || (blocks.pending ? t("running") : "");
+  const [manual, toggle] = useState(false),
+    [checked, check] = useState<string[]>([]),
+    [serial, clear] = useState(0);
   const readRefs = useRpc(api.refs),
     readLog = useRpc(api.log),
     readFiles = useRpc(api.changed),
     readPatch = useRpc(api.patch),
-    run = useRpc(api.run);
-  const refs = useQuery({ queryKey: [...key, "refs"], queryFn: () => readRefs(scope), retry: false });
-  const log = useQuery({
-    queryKey: [...key, "log", tip?.hash, limit],
-    queryFn: () => readLog({ ...scope, tip: tip?.hash, limit }),
-    enabled: mode === "日志",
+    send = useRpc(api.run);
+  const refs = useQuery({
+    queryKey: [...key, "refs"],
+    queryFn: () => readRefs(scope),
     retry: false,
   });
-  const selectedLine = commit
-    ? log.data
-        ?.split("\n")
-        .find((line) => line.includes("\x1f" + commit + "\x1f"))
-        ?.split("\x1f")
-    : undefined;
-  const current = r.head === "(initial)" ? undefined : { name: r.current, hash: r.head };
-  const a = left ?? current,
-    b = right ?? current;
+  const branches = refs.data?.branches ?? [];
+  const current = r.head === initial ? undefined : { name: r.current, hash: r.head };
+  const a = left ?? current;
+  const other =
+    branches.find((x) => x.name === r.tracking.split(" ")[0] && x.hash !== a?.hash) ??
+    branches.find((x) => x.hash !== a?.hash && x.ref.startsWith("refs/heads/")) ??
+    branches.find((x) => x.hash !== a?.hash);
+  const b = local ? undefined : (right ?? other);
+  const selectedStash = refs.data?.stashes.find((x) => x.hash === stash) ?? refs.data?.stashes[0];
   const range: Range | undefined =
-    mode === "日志" && commit
+    mode === "log" && commit
       ? { mode: "commit", hash: commit }
-      : mode === "比较" && a && b && a.hash !== b.hash
-        ? { mode: "compare", left: a.hash, right: b.hash, fork }
-        : undefined;
+      : mode === "compare" && a
+        ? local
+          ? { mode: "local", hash: a.hash }
+          : b && a.hash !== b.hash
+            ? { mode: "compare", left: a.hash, right: b.hash, fork }
+            : undefined
+        : mode === "stash" && selectedStash
+          ? { mode: "stash", hash: selectedStash.hash }
+          : undefined;
+  const log = useQuery({
+    queryKey: [...key, "log", tip?.hash, limit, filters],
+    queryFn: () => readLog({ ...scope, tip: tip?.hash, limit, filters }),
+    enabled: mode === "log",
+    retry: false,
+  });
   const only = useQuery({
-    queryKey: [...key, "only", a?.hash, b?.hash, direction],
+    queryKey: [...key, "only", a?.hash, b?.hash, direction, limit],
     queryFn: () =>
       readLog({
         ...scope,
         tip: direction === "left" ? a!.hash : b!.hash,
         exclude: direction === "left" ? b!.hash : a!.hash,
-        limit: 150,
+        limit,
       }),
     enabled: !!direction && range?.mode === "compare",
     retry: false,
@@ -199,586 +268,851 @@ function Workspace({
     enabled: !!range,
     retry: false,
   });
-  const entries = mode === "变更" ? r.files : (files.data ?? []);
+  const entries = mode === "changes" ? r.files : (files.data ?? []);
   const file = entries.find((x) => x.path === path);
+  const hasIndex = mode === "changes" && !!file && staged(file);
+  const bothSides = hasIndex && file.status[1] !== " ";
+  const index = hasIndex && (!bothSides || preferIndex);
   const patch = useQuery({
     queryKey: [...key, "diff", range, path, index],
     queryFn: () => readPatch({ ...scope, range, path, staged: index }),
-    enabled: !!file && (!!range || mode === "变更"),
+    enabled: !!file && (!!range || mode === "changes"),
     retry: false,
   });
-  const indexed = r.files.filter((f) => staged(f) && !conflicted(f));
-  function switchMode(next: Mode) {
-    direct(undefined);
-    modeTo(next);
-    setPath("");
-    setIndex(false);
-    open(undefined);
-    ask(undefined);
-    setName("");
-  }
-  function pick(which: Picker) {
-    find("");
-    open(which);
-  }
-  function choose(f: Entry, indexed: boolean) {
+  const err = only.error || refs.error || log.error || files.error || patch.error;
+  const selected = checked.filter((p) => r.files.some((f) => f.path === p && !conflicted(f)));
+  const [savedPaths, savePaths] = useState<Partial<Record<Mode, { path: string; index: boolean }>>>({});
+  function choose(f: Entry, staged: boolean) {
     setPath(f.path);
-    setIndex(indexed);
+    setIndex(staged);
   }
-  function plan(title: string, op: Operation, details = "") {
+  function switchMode(next: Mode, reset = false) {
+    if (next !== mode) savePaths({ ...savedPaths, [mode]: { path, index } });
+    const saved = reset ? undefined : savedPaths[next];
+    if (next !== mode || reset) {
+      setPath(saved?.path ?? "");
+      setIndex(saved?.index ?? false);
+    }
+    show(undefined);
+    ask(undefined);
+    switchTo(next);
+    direct(undefined);
+  }
+  function plan(title: string, op: Operation, details: string) {
     ask({ title, op, details, head: r.head, current: r.current });
   }
-  async function execute({ op, head, current, title }: Confirm) {
+  async function execute({ title, head, current, op }: Confirm) {
     if (busy) return;
-    lock(true);
+    lock(title);
+    show(undefined);
     ask(undefined);
     report("");
     fail(false);
+    let output = "";
     try {
-      const result = await run({ ...scope, op, head, current });
-      report(result.trim().slice(0, 600) || title + " ✓");
-      if (op.kind === "commit") setMsg("");
+      const result = await send({ ...scope, op, head, current });
+      output = feedback(result.trim()) || t("done");
+      report(title + " ✓");
+      if (op.kind === "commit") {
+        clear((v) => v + 1);
+        write(undefined);
+        setAmend(false);
+        check([]);
+      }
       if ((op.kind === "stage" || op.kind === "unstage") && op.paths.includes(path))
         setIndex(op.kind === "stage");
-      if (!["stage", "unstage", "fetch"].includes(op.kind)) {
-        setTag("");
-        setBranch(undefined);
-        setTip(undefined);
+      if (
+        [
+          "checkout",
+          "new",
+          "detach",
+          "reset",
+          "rewrite",
+          "split",
+          "syncRewrite",
+          "undo",
+          "rebase",
+          "rename",
+        ].includes(op.kind)
+      ) {
         select(undefined);
+        setTip(undefined);
+        setPin(undefined);
         setLeft(undefined);
         setRight(undefined);
-        switchMode("变更");
+        setPath("");
       }
     } catch (e) {
-      report(String(e));
+      output = feedback(String(e));
+      if (String(e).includes("[git-desk:committedPushFailed]")) {
+        write(undefined);
+        setAmend(false);
+        check([]);
+      }
+      report(output);
       fail(true);
     } finally {
+      record((old) =>
+        [new Date().toLocaleTimeString() + "  " + title + " · " + current + "\n" + output, ...old].slice(
+          0,
+          100,
+        ),
+      );
       refresh();
-      lock(false);
+      lock("");
     }
   }
-  function stage(f: Entry, add = !staged(f)) {
-    if (conflicted(f)) {
-      plan("标记已解决", { kind: "stage", paths: [f.path] }, "请先在编辑器中解决冲突。将暂存 " + f.path);
-      return;
-    }
-    void execute({
-      current: r.current,
-      head: r.head,
-      title: stageAction(f, !add),
-      details: "",
-      op: { kind: add ? "stage" : "unstage", paths: [f.path] },
-    });
+  function run(title: string, op: Operation) {
+    show(undefined);
+    void execute({ title, op, head: r.head, current: r.current, details: "" });
   }
-  function compare(x: Choice, y: Choice) {
+  function compare(x: Choice, y?: Choice, work = false) {
     setLeft(x);
     setRight(y);
+    working(work);
     setFork(false);
-    switchMode("比较");
+    switchMode("compare", true);
   }
-  const branches = refs.data?.branches ?? [];
-  const options = branches
-    .filter((x) => (x.ref + " " + x.hash).toLowerCase().includes(search.toLowerCase()))
-    .sort((x, y) => x.ref.localeCompare(y.ref));
-  function picked(x: Branch) {
-    if (picker === "left") setLeft(x);
-    if (picker === "right") setRight(x);
-    if (picker === "branch") setBranch(x);
-    if (picker === "log") {
-      setTip(x);
-      select(undefined);
+  function history(x?: Choice, path?: string) {
+    setTip(x);
+    filter(path ? { path, follow: true } : {});
+    select(undefined);
+    more(150);
+    switchMode("log", true);
+  }
+  function pick(target: "left" | "right" | "log" | "branch", x: Branch) {
+    if (target === "branch") return show({ kind: "branch", branch: x });
+    if (target === "log") return history(x);
+    if (target === "left") {
+      if (x.hash === b?.hash) setRight(a);
+      setLeft(x);
     }
+    if (target === "right") {
+      if (x.hash === a?.hash && b) setLeft(b);
+      setRight(x);
+      working(false);
+    }
+    direct(undefined);
     setPath("");
-    open(undefined);
+    show(undefined);
   }
-  const err = only.error || refs.error || log.error || files.error || patch.error;
-  const compareLabel = (x?: Choice) => (x ? x.name + "  " + x.hash.slice(0, 7) : "选择分支");
+  const d: DeskActions = {
+    favorites,
+    favorite: (ref) =>
+      setFavorites(favorites.includes(ref) ? favorites.filter((f) => f !== ref) : [...favorites, ref]),
+    repo: r,
+    scope,
+    refs: refs.data,
+    revision,
+    show,
+    plan,
+    run,
+    compare,
+    history,
+    pick,
+    openTree: (p) => {
+      show(undefined);
+      openTree(p);
+    },
+  };
+  function stage(f: Entry, add = !staged(f)) {
+    if (conflicted(f)) return show({ kind: "versions", path: f.path });
+    run(t(stageAction(f, !add)), {
+      kind: add ? "stage" : "unstage",
+      paths: [f.path],
+    });
+  }
+  function extra(f: Entry, staged: boolean): [string, string, () => void][] {
+    const path = f.path,
+      hash = range?.mode === "compare" ? range.right : range?.hash;
+    const choices: [string, string, () => void][] = [];
+    if (mode === "changes") {
+      if (conflicted(f))
+        choices.push([
+          t("markResolved"),
+          "Check",
+          () => plan(t("markResolved"), { kind: "stage", paths: [path] }, path),
+        ]);
+      if (f.status === "??")
+        choices.push(
+          [t("intentToAdd"), "Plus", () => run(t("intentToAdd"), { kind: "intent", paths: [path] })],
+          [t("addToGitignore"), "EyeOff", () => run(t("ignore"), { kind: "ignore", path, local: false })],
+          [t("ignoreLocally"), "EyeOff", () => run(t("ignore"), { kind: "ignore", path, local: true })],
+        );
+      else if (!conflicted(f)) {
+        if (hasThreeVersions(f))
+          choices.push([t("compareThreeVersions"), "Columns3", () => show({ kind: "versions", path })]);
+        choices.push([
+          t("stopTracking"),
+          "Minus",
+          () => plan(t("stopTracking"), { kind: "untrack", path }, t("keepLocalFileAndStage") + " " + path),
+        ]);
+      }
+      choices.push([t("stashFile") + "…", "Archive", () => show({ kind: "stash", paths: [path] })]);
+      if (staged && r.operation)
+        choices.push([
+          t("restoreConflict") + "…",
+          "Undo",
+          () =>
+            plan(
+              t("restoreConflict"),
+              { kind: "unresolve", path },
+              t("overwriteCurrentResolution") + " " + path,
+            ),
+        ]);
+    }
+    if (range?.mode === "commit" && range.hash === r.head && entries.length > 1) {
+      choices.push(
+        [t("extractChange") + "…", "GitBranch", () => show({ kind: "split", path })],
+        [
+          t("dropChange") + "…",
+          "Trash2",
+          () => plan(t("dropChange"), { kind: "split", path }, t("rewriteLastCommit") + " · " + path),
+        ],
+      );
+    }
+    if (mode !== "changes" || hasHistory(f))
+      choices.push(
+        [t("fileHistory"), "History", () => history(hash ? { name: short(hash), hash } : current, path)],
+        [
+          t("annotateLines"),
+          "List",
+          () =>
+            show({
+              kind: "read",
+              title: t("blame") + " " + path,
+              query: { kind: "blame", path, hash },
+            }),
+        ],
+      );
+    if (hash && f.status !== "D")
+      choices.push([
+        t("getThisRevision") + "…",
+        "Download",
+        () => plan(t("getFile"), { kind: "getFile", hash, path }, short(hash) + " → " + path),
+      ]);
+    if (range?.mode !== "stash")
+      choices.push([t("createPatch") + "…", "FileText", () => show({ kind: "export", range, path, staged })]);
+    return choices;
+  }
   const fileList = (
     <Files
       key={mode}
       files={entries}
       choose={choose}
+      selected={path}
+      indexed={index}
+      busy={!!busy}
+      stage={mode === "changes" ? stage : undefined}
+      extra={extra}
+      checked={selected}
+      check={
+        manual && mode === "changes"
+          ? (p) => check(selected.includes(p) ? selected.filter((x) => x !== p) : [...selected, p])
+          : undefined
+      }
       openDiff={(f, side) => {
         try {
-          panels.open({ panelId: "file-diff", params: diffTarget(r.repo, f.path, side, range) });
-        } catch (error) {
+          panels.open({
+            panelId: "file-diff",
+            params: diffTarget(r.repo, f.path, side, range),
+          });
+        } catch (e) {
           choose(f, side);
+          report(String(e));
           fail(true);
-          report("无法打开独立差异页，已切换到预览。" + String(error));
         }
       }}
-      selected={path}
-      stage={mode === "变更" ? stage : undefined}
-      indexed={index}
-      busy={busy}
     />
   );
   const preview = file ? (
     <View style={fill}>
       <Strip>
-        {narrow && <Btn on={() => setPath("")}>‹ 返回</Btn>}
-        {mode === "变更" && (
-          <>
-            <Btn disabled={file.status[1] === " "} active={!index} on={() => setIndex(false)}>
-              未暂存
+        {narrow && <Btn on={() => setPath("")}>{t("back")}</Btn>}
+        {mode === "changes" &&
+          (conflicted(file) ? (
+            <Btn active on={() => show({ kind: "versions", path })}>
+              {t("resolveConflict") + "…"}
             </Btn>
-            <Btn disabled={!staged(file)} active={index} on={() => setIndex(true)}>
-              已暂存
-            </Btn>
-            <Btn on={() => stage(file, !index)}>{stageAction(file, index)}</Btn>
-            {!index && patch.data && /^[ MAD][MD]$/.test(file.status) && (
-              <Btn
-                danger
-                on={() =>
-                  plan(
-                    "回滚未暂存修改",
-                    { kind: "restore", path, version: patch.data!.version },
-                    path + "\n将丢弃此文件未暂存的内容，无法通过 Git 撤销。",
-                  )
-                }
-              >
-                回滚…
+          ) : (
+            <>
+              {bothSides && (
+                <>
+                  <Btn active={!index} on={() => setIndex(false)}>{t("unstaged")}</Btn>
+                  <Btn active={index} on={() => setIndex(true)}>{t("staged")}</Btn>
+                </>
+              )}
+              <Btn disabled={!!busy} on={() => stage(file, !index)}>
+                {t(stageAction(file, index))}
               </Btn>
-            )}
-          </>
-        )}
-        {mode === "比较" && (
+              {!index && patch.data && /^[ MAD][MD]$/.test(file.status) && (
+                <Btn
+                  danger
+                  on={() =>
+                    plan(
+                      t("discardUnstagedChanges"),
+                      { kind: "restore", path, version: patch.data!.version },
+                      path + "\n" + t("discardWarning"),
+                    )
+                  }
+                >
+                  {t("rollback") + "…"}
+                </Btn>
+              )}
+              {hasThreeVersions(file) && (
+                <Btn on={() => show({ kind: "versions", path })}>{t("compareThreeVersions")}</Btn>
+              )}
+            </>
+          ))}
+        {mode === "compare" && (
           <Label>
-            {a?.name} → {b?.name}
+            {a?.name} → {local ? t("local") : b?.name}
           </Label>
+        )}
+        {(mode !== "changes" || hasHistory(file)) && (
+          <Btn on={() => history(current, path)}>{t("history")}</Btn>
         )}
       </Strip>
       {patch.data ? (
-        <Diff key={path + patch.data.version} text={patch.data.text} path={path} narrow={narrow} />
+        <Diff
+          key={path + index + JSON.stringify(range)}
+          text={patch.data.text}
+          path={path}
+          narrow={narrow}
+          indexed={index}
+          arrows={blocks.arrows(path, patch.data, index, range)}
+          apply={
+            mode === "changes" && file.status[index ? 0 : 1] === "M" && !conflicted(file) && !busy
+              ? (lines, rollback) => {
+                  const op: Operation = {
+                    kind: "lines",
+                    path,
+                    version: patch.data!.version,
+                    lines,
+                    mode: rollback ? "rollback" : index ? "unstage" : "stage",
+                  };
+                  if (rollback)
+                    plan(
+                      t("discardSelectedLines"),
+                      op,
+                      path + " " + t("discard") + " " + lines.length + " " + t("changedLines"),
+                    );
+                  else run(index ? t("unstage") : t("stage"), op);
+                }
+              : undefined
+          }
+        />
       ) : (
-        <Note>{patch.error ? "无法加载差异" : "加载差异…"}</Note>
+        <Note>{patch.error ? t("cannotLoadDiff") : t("loadingDiff") + "…"}</Note>
       )}
     </View>
   ) : (
     <View style={{ ...fill, justifyContent: "center", alignItems: "center" }}>
-      <Note>选择文件查看差异</Note>
+      <Note>
+        {files.isFetching
+          ? t("loading") + "…"
+          : entries.length
+            ? t("selectAFileToSee")
+            : mode === "changes"
+              ? t("workingTreeClean")
+              : t("noFileDifferences")}
+      </Note>
+      {mode === "changes" && !entries.length && (
+        <Btn icon="History" on={() => history()}>
+          {t("viewCommits")}
+        </Btn>
+      )}
     </View>
   );
+  const compareLabel = (x?: Choice) => (x ? x.name + "  " + x.hash.slice(0, 7) : t("selectBranch"));
+  const focus = narrow && !!file;
+  const canBrowse = mode === "changes" || !!range;
+  const selectedLine = commit
+    ? log.data
+        ?.split("\n")
+        .find((l) => l.includes("\x1f" + commit + "\x1f"))
+        ?.split("\x1f")
+    : undefined;
+  const logView = (
+    <View style={fill}>
+      <Strip>
+        {wide && (
+          <Btn icon="PanelLeft" active={sidebar} on={() => side(!sidebar)}>
+            {t("branch")}
+          </Btn>
+        )}
+        <Btn icon="GitBranch" on={() => show({ kind: "refs", target: "log" })}>
+          {tip?.name ?? t("allBranches")} ▾
+        </Btn>
+        <Btn icon="Filter" active={!!Object.keys(filters).length} on={() => edit(filters)}>
+          {t("filters")}
+          {filters.path ? " · " + filters.path : ""}
+        </Btn>
+        <Btn on={() => history()}>{t("all")}</Btn>
+        <Btn
+          on={() =>
+            show({
+              kind: "command",
+              text:
+                "git --literal-pathspecs " +
+                logArgs(limit, tip?.hash, undefined, filters)
+                  .map((x) => "'" + x.replaceAll("'", "'\\''") + "'")
+                  .join(" "),
+            })
+          }
+        >
+          {t("showCommand")}
+        </Btn>
+        {commit && (
+          <>
+            <Btn icon="Ellipsis" on={() => show({ kind: "commit", hash: commit })}>
+              {t("commitActions")}
+            </Btn>
+            <Btn
+              active={pin === commit}
+              on={() => {
+                if (pin && pin !== commit) {
+                  compare({ name: short(pin), hash: pin }, { name: short(commit), hash: commit });
+                  setPin(undefined);
+                } else setPin(pin ? undefined : commit);
+              }}
+            >
+              {pin && pin !== commit
+                ? t("with") + " " + short(pin) + " " + t("compare")
+                : pin
+                  ? t("deselect")
+                  : t("setComparisonBase")}
+            </Btn>
+            <Btn on={() => plan("Cherry-pick", { kind: "pick", hash: commit }, commit + " → " + r.current)}>
+              Cherry-pick
+            </Btn>
+            <Btn on={() => plan("Revert", { kind: "revert", hash: commit }, commit)}>Revert</Btn>
+          </>
+        )}
+      </Strip>
+      <View style={{ ...fill, flexDirection: "row" }}>
+        {wide && sidebar && <BranchList desk={d} target="log" side />}
+        <Log
+          raw={log.data ?? ""}
+          hash={commit}
+          select={(id) => {
+            select(id);
+            setPath("");
+            setIndex(false);
+          }}
+          menu={(hash) => show({ kind: "commit", hash })}
+          limit={limit}
+          more={() => more(Math.min(limit + 150, 100000))}
+        />
+      </View>
+      {selectedLine && (
+        <Bar>
+          <Label code color={c.accent}>
+            {short(selectedLine[1])}
+          </Label>
+          <Label grow>
+            {selectedLine[5]} · {selectedLine[3]} · {selectedLine[2]}
+          </Label>
+          <Btn on={() => show({ kind: "commit", hash: commit! })}>{t("details") + "…"}</Btn>
+        </Bar>
+      )}
+    </View>
+  );
+  const shortcuts = useActionScope("desk", { active: !popup && !confirm && !draft && !busy });
+  useActionHandler("branches", () => show({ kind: "refs", target: "branch" }), { scope: shortcuts });
+  useActionHandler("push", () => show({ kind: "push" }), { scope: shortcuts });
+  useActionHandler("update", () => show({ kind: "pull" }), { scope: shortcuts });
+  useActionHandler("log", () => switchMode("log"), { scope: shortcuts });
+  useActionHandler("changes", () => switchMode("changes", true), { scope: shortcuts });
+  const confirmation = () => {
+    if (confirm)
+      return (
+        <Dialog
+          title={confirm.title + " · " + r.name + " / " + confirm.current}
+          close={() => ask(undefined)}
+          actions={
+            <>
+              <Btn on={() => ask(undefined)}>{t("cancel")}</Btn>
+              <Btn
+                active
+                danger={[
+                  "restore",
+                  "reset",
+                  "drop",
+                  "clear",
+                  "delete",
+                  "remoteDelete",
+                  "abort",
+                  "lines",
+                  "worktreeRemove",
+                ].includes(confirm.op.kind)}
+                disabled={!!busy}
+                on={() => void execute(confirm)}
+              >
+                {t("confirm")}
+                {confirm.title}
+              </Btn>
+            </>
+          }
+        >
+          <Note>{confirm.details}</Note>
+        </Dialog>
+      );
+    return null;
+  };
+  const dialogs = () => {
+    if (draft)
+      return (
+        <Dialog
+          title={t("filterFullHistory")}
+          close={() => edit(undefined)}
+          actions={
+            <>
+              <Btn on={() => edit({})}>{t("reset")}</Btn>
+              <Btn
+                active
+                on={() => {
+                  filter(Object.fromEntries(Object.entries(draft).filter(([, v]) => !!v)));
+                  edit(undefined);
+                  select(undefined);
+                  setPath("");
+                  more(150);
+                }}
+              >
+                {t("apply")}
+              </Btn>
+            </>
+          }
+        >
+          {(["text", "author", "path", "since", "until"] as const).map((key, i) => (
+            <Field
+              key={key}
+              value={draft[key] ?? ""}
+              set={(v) => edit({ ...draft, [key]: v })}
+              hint={
+                [
+                  t("commitMessage"),
+                  t("authorOrEmail"),
+                  t("fileOrDirectory"),
+                  t("sinceYyyyMmDd"),
+                  t("untilYyyyMmDd"),
+                ][i]
+              }
+            />
+          ))}
+          <Bar wrap>
+            <Btn active={draft.firstParent} on={() => edit({ ...draft, firstParent: !draft.firstParent })}>
+              {t("firstParentOnly")}
+            </Btn>
+            <Btn active={draft.noMerges} on={() => edit({ ...draft, noMerges: !draft.noMerges })}>
+              {t("hideMerges")}
+            </Btn>
+          </Bar>
+        </Dialog>
+      );
+    if (!popup) return null;
+    const p = popup;
+    switch (p.kind) {
+      case "split":
+        return <Split d={d} path={p.path} />;
+      case "command":
+        return (
+          <Dialog title={t("showCommand")} close={() => show(undefined)}>
+            <Label wrap code>
+              {p.text}
+            </Label>
+          </Dialog>
+        );
+      case "refs":
+      case "branch":
+      case "new":
+        return <BranchDialog key={p.kind} desk={d} p={p} />;
+      case "push":
+      case "pull":
+      case "fetch":
+        return <Sync desk={d} p={p} />;
+      case "remotes":
+      case "worktrees":
+        return <Manage desk={d} trees={p.kind === "worktrees"} />;
+      case "stash":
+        return <StashForm d={d} paths={p.paths} />;
+      case "commit":
+        return <CommitMenu d={d} hash={p.hash} />;
+      case "rewrite":
+        return <Rewrite d={d} hash={p.hash} />;
+      case "patch":
+        return <PatchForm d={d} />;
+      case "tools":
+        return (
+          <Dialog title={"Git · " + r.name} close={() => show(undefined)}>
+            <MenuRow title={t("manageRemotes") + "…"} icon="Globe" on={() => show({ kind: "remotes" })} />
+            <MenuRow title={t("fetchOptions") + "…"} icon="Download" on={() => show({ kind: "fetch" })} />
+            <MenuRow title={t("worktrees") + "…"} icon="FolderTree" on={() => show({ kind: "worktrees" })} />
+            <MenuRow title={t("reflog") + "…"} icon="History" on={() => show({ kind: "reflog" })} />
+            {current && (
+              <MenuRow
+                title={t("browseCurrentRevision") + "…"}
+                icon="Files"
+                on={() => show({ kind: "tree", hash: current.hash })}
+              />
+            )}
+            <MenuRow title={t("showIgnoredFiles") + "…"} icon="EyeOff" on={() => show({ kind: "ignored" })} />
+            <MenuRow
+              title={t("localExcludes") + "…"}
+              on={() =>
+                show({
+                  kind: "read",
+                  title: "info/exclude",
+                  query: { kind: "exclude" },
+                })
+              }
+            />
+            <MenuRow title={t("createWorkingTreePatch") + "…"} on={() => show({ kind: "export" })} />
+            <MenuRow title={t("createStagedPatch") + "…"} on={() => show({ kind: "export", staged: true })} />
+            <MenuRow title={t("applyPatch") + "…"} on={() => show({ kind: "patch" })} />
+          </Dialog>
+        );
+      default:
+        return <Reader d={d} p={p} />;
+    }
+  };
   return (
     <View style={fill}>
       <Strip>
-        {(["变更", "日志", "比较", "分支"] as const).map((m) => (
-          <Btn key={m} active={mode === m} disabled={busy} on={() => switchMode(m)}>
-            {m === "变更" ? "变更 " + r.files.length : m}
-          </Btn>
+        <Btn icon="GitBranch" on={() => show({ kind: "refs", target: "branch" })}>
+          {r.current} ▾
+        </Btn>
+        <Btn icon="Download" disabled={!!busy} on={() => run("Fetch", { kind: "fetch" })}>
+          {(locale === "zh-CN" ? "Fetch" : t("fetch")) + (busy === "Fetch" ? "…" : "")}
+        </Btn>
+        <Btn icon="ArrowDownLeft" disabled={!!busy} on={() => show({ kind: "pull" })}>
+          {locale === "zh-CN" ? "Pull" : t("pull")}
+        </Btn>
+        <Btn icon="ArrowUpRight" disabled={!!busy} on={() => show({ kind: "push" })}>
+          {locale === "zh-CN" ? "Push" : t("push")}
+        </Btn>
+        <Btn icon="Ellipsis" on={() => show({ kind: "tools" })}>
+          {t("more")}
+        </Btn>
+      </Strip>
+      <Strip>
+        {tabs.map((m) => (
+          <Tab key={m} active={mode === m} on={() => switchMode(m)}>
+            {m === "changes"
+              ? t("changes") + " " + r.files.length
+              : m === "stash"
+                ? t("stash") + " " + (refs.data?.stashes.length ?? 0)
+                : t(m)}
+          </Tab>
         ))}
-        <Btn
-          icon="GitBranch"
-          on={() => {
-            switchMode("分支");
-            pick("branch");
-          }}
-        >
-          {r.current}
-        </Btn>
-        <Btn on={() => plan("Fetch", { kind: "fetch" }, "更新所有远程跟踪分支")}>Fetch</Btn>
-        <Btn on={() => plan("Pull", { kind: "pull" }, "仅快进 · " + r.tracking)}>Pull</Btn>
-        <Btn on={() => plan("Push", { kind: "push" }, "推送当前分支到 " + r.tracking)} disabled={!r.tracking}>
-          Push
-        </Btn>
       </Strip>
       {r.operation && (
         <Bar wrap>
-          <Label grow>{r.operation} 进行中</Label>
+          <Label grow>
+            {r.operation}
+            {" " + t("inProgress")}
+          </Label>
           <Btn
+            disabled={!!busy || r.files.some(conflicted)}
+            on={() => run(t("continue"), { kind: "continue", operation: r.operation! })}
+          >
+            {t("continue")}
+          </Btn>
+          {r.operation !== "merge" && (
+            <Btn
+              on={() =>
+                plan(t("skip"), { kind: "skip", operation: r.operation! }, t("discardThisCommitSChanges"))
+              }
+            >
+              {t("skip") + "…"}
+            </Btn>
+          )}
+          <Btn
+            danger
             on={() =>
               plan(
-                "继续",
-                { kind: "continue", operation: r.operation! },
-                "先解决冲突并暂存文件，沿用默认提交信息。",
+                t("abort"),
+                { kind: "abort", operation: r.operation! },
+                t("discardChangesMadeDuringConflict"),
               )
             }
           >
-            继续…
-          </Btn>
-          <Btn
-            danger
-            on={() => plan("中止", { kind: "abort", operation: r.operation! }, "放弃冲突处理期间的修改。")}
-          >
-            中止…
+            {t("abort") + "…"}
           </Btn>
         </Bar>
       )}
-      {busy && <Note>Git 操作执行中…</Note>}
-      {notice && (
-        <View style={{ flexDirection: "row", maxHeight: 100 }}>
+      {err && <Note error>{err.message}</Note>}
+      {mode === "console" && (
+        <View style={fill}>
+          <Bar>
+            <Label grow>{t("thisSession")}</Label>
+            <Btn on={() => record([])}>{t("clear")}</Btn>
+          </Bar>
           <ScrollView style={fill}>
-            <Note error={failure}>{notice}</Note>
+            {!journal.length && <Note>{t("noGitActionsYet")}</Note>}
+            {journal.map((x, i) => (
+              <Note key={i}>{x}</Note>
+            ))}
           </ScrollView>
-          <Btn on={() => report("")}>×</Btn>
         </View>
       )}
-      {err && <Note error>{err.message}</Note>}
-      {confirm ? (
-        <View style={fill}>
-          <Bar>
-            <Label bold>
-              {confirm.title} · {r.name} / {confirm.current}
-            </Label>
-          </Bar>
-          <ScrollView style={fill}>
-            <Note>{confirm.details}</Note>
-          </ScrollView>
-          <Bar>
-            <Btn on={() => ask(undefined)}>取消</Btn>
-            <Btn active disabled={busy} on={() => void execute(confirm)}>
-              确认{confirm.title}
-            </Btn>
-          </Bar>
-        </View>
-      ) : picker ? (
-        <View style={fill}>
-          <Bar>
-            <Label grow bold>
-              {{ left: "左侧版本", right: "右侧版本", branch: "Git 分支", log: "日志范围" }[picker]}
-            </Label>
-            <Btn on={() => open(undefined)}>关闭</Btn>
-          </Bar>
-          <Field value={search} set={find} hint="搜索本地分支、远程分支、标签或哈希" />
-          <FlatList
-            data={options}
-            keyExtractor={(x) => x.ref}
-            renderItem={({ item: x }) => (
-              <Pressable onPress={() => picked(x)} style={{ padding: 8, flexDirection: "row", gap: 10 }}>
-                <Label color={c.foregroundMuted}>
-                  {x.ref.startsWith("refs/tags/")
-                    ? "标签"
-                    : x.ref.startsWith("refs/remotes/")
-                      ? "远程"
-                      : "本地"}
-                </Label>
-                <Label grow color={x.ref === "refs/heads/" + r.current ? c.statusSuccess : c.foreground}>
-                  {x.name}
-                </Label>
-                <Label code>{x.hash.slice(0, 8)}</Label>
-              </Pressable>
-            )}
-          />
-        </View>
-      ) : mode === "分支" ? (
-        <ScrollView style={fill}>
-          <Bar>
-            <Btn icon="GitBranch" wide on={() => pick("branch")}>
-              {branch?.name ?? "选择分支或标签"}
-            </Btn>
-          </Bar>
-          {branch?.ref && (
-            <>
-              <Note>
-                {branch.ref} · {branch.hash.slice(0, 10)} {branch.upstream}
-              </Note>
-              <Bar wrap>
-                <Btn on={() => plan("检出", { kind: "checkout", ref: branch.ref }, branch.ref)}>检出</Btn>
-                <Btn disabled={!current} on={() => current && compare(current, branch)}>
-                  与当前分支比较
-                </Btn>
-                <Btn
-                  on={() => {
-                    setTip(branch);
-                    select(undefined);
-                    switchMode("日志");
-                  }}
-                >
-                  显示日志
-                </Btn>
-                <Btn
-                  on={() =>
-                    plan(
-                      "将当前分支变基到所选版本",
-                      { kind: "rebase", ref: branch.ref },
-                      r.current + " → " + branch.ref + "\n将改写当前分支提交历史。仅在干净工作区执行。",
-                    )
-                  }
-                >
-                  变基…
-                </Btn>
-                <Btn
-                  on={() =>
-                    plan("合并到当前分支", { kind: "merge", ref: branch.ref }, branch.ref + " → " + r.current)
-                  }
-                >
-                  合并…
-                </Btn>
-                {branch.ref.startsWith("refs/heads/") && branch.name !== r.current && (
-                  <Btn
-                    danger
-                    on={() => plan("删除已合并分支", { kind: "delete", ref: branch.ref }, branch.name)}
-                  >
-                    删除…
-                  </Btn>
-                )}
-              </Bar>
-            </>
-          )}
-          <Note>新分支起点 · {compareLabel(branch ?? current)}</Note>
-          <Field value={name} set={setName} hint="新分支名" />
-          <Bar wrap>
-            <Btn
-              active
-              disabled={!name || !(branch ?? current)}
-              on={() =>
-                plan(
-                  "新建并检出",
-                  { kind: "new", name, from: (branch ?? current)!.hash },
-                  compareLabel(branch ?? current) + " → " + name,
-                )
-              }
-            >
-              新建并检出
-            </Btn>
-            <Btn
-              disabled={!name}
-              on={() => plan("重命名当前分支", { kind: "rename", name }, r.current + " → " + name)}
-            >
-              重命名当前分支
-            </Btn>
-            <Btn on={() => setBranch(undefined)}>重置起点</Btn>
-          </Bar>
-          <Bar>
-            <Label bold grow>
-              标签 · {compareLabel(branch ?? current)}
-            </Label>
-          </Bar>
-          <Field value={tag} set={setTag} hint="新标签名" />
-          <Bar>
-            <Btn
-              disabled={!tag || !(branch ?? current)}
-              on={() =>
-                plan(
-                  "创建标签",
-                  { kind: "tag", name: tag, hash: (branch ?? current)!.hash },
-                  tag + " · " + compareLabel(branch ?? current),
-                )
-              }
-            >
-              新建标签
-            </Btn>
-          </Bar>
-          <Bar>
-            <Label bold grow>
-              Stash
-            </Label>
-            <Btn
-              disabled={!r.files.length}
-              on={() => plan("储藏更改", { kind: "stash", message: "" }, "包含未跟踪文件，保存后清理工作区")}
-            >
-              储藏更改…
-            </Btn>
-          </Bar>
-          {refs.data?.stashes.map((x, i) => (
-            <Bar key={x.hash}>
-              <Label grow>
-                {i} · {x.title}
-              </Label>
-              <Btn on={() => plan("应用储藏", { kind: "apply", hash: x.hash }, x.title)}>应用</Btn>
-            </Bar>
-          ))}
-        </ScrollView>
-      ) : (
+      {mode === "compare" && !focus && (
         <>
-          {mode === "比较" && (
-            <>
-              <Bar>
-                <Btn wide icon="GitBranch" on={() => pick("left")}>
-                  {compareLabel(a)}
-                </Btn>
-                <Btn
-                  on={() => {
-                    setLeft(b);
-                    setRight(a);
-                    setPath("");
-                  }}
-                >
-                  ⇄
-                </Btn>
-                <Btn wide icon="GitBranch" on={() => pick("right")}>
-                  {compareLabel(b)}
-                </Btn>
-              </Bar>
-              <Strip>
-                <Btn
-                  active={!fork}
-                  on={() => {
-                    setFork(false);
-                    setPath("");
-                  }}
-                >
-                  两端比较
-                </Btn>
-                <Btn
-                  active={fork}
-                  on={() => {
-                    setFork(true);
-                    setPath("");
-                  }}
-                >
-                  从共同祖先比较
-                </Btn>
-                <Label color={c.foregroundMuted}>仅已提交内容</Label>
-              </Strip>
-              {range && (
-                <Strip>
-                  <Btn active={!direction} on={() => direct(undefined)}>
-                    差异文件
-                  </Btn>
-                  <Btn active={direction === "left"} on={() => direct("left")}>
-                    仅左侧提交
-                  </Btn>
-                  <Btn active={direction === "right"} on={() => direct("right")}>
-                    仅右侧提交
-                  </Btn>
-                </Strip>
-              )}
-              {direction && range && (
-                <Log
-                  raw={only.data ?? ""}
-                  select={(id) => {
-                    select(id);
-                    setTip(direction === "left" ? a : b);
-                    switchMode("日志");
-                  }}
-                  limit={150}
-                />
-              )}
-              {!range && <Note>选择两个不同版本，比较不会切换分支。</Note>}
-            </>
+          <Strip>
+            <Btn icon="GitBranch" on={() => show({ kind: "refs", target: "left" })}>
+              {compareLabel(a)} ▾
+            </Btn>
+            <Btn
+              disabled={!b}
+              on={() => {
+                setLeft(b);
+                setRight(a);
+                setPath("");
+                direct(undefined);
+              }}
+            >
+              ⇄
+            </Btn>
+            <Btn icon="GitBranch" on={() => show({ kind: "refs", target: "right" })}>
+              {local ? t("localWorktree") : compareLabel(b)} ▾
+            </Btn>
+          </Strip>
+          <Strip>
+            <Tab
+              active={!local && !fork}
+              on={() => {
+                working(false);
+                setFork(false);
+                setPath("");
+              }}
+            >
+              {t("compareTips")}
+            </Tab>
+            <Tab
+              active={!local && fork}
+              on={() => {
+                working(false);
+                setFork(true);
+                setPath("");
+              }}
+            >
+              {t("fromMergeBase")}
+            </Tab>
+            <Tab
+              active={local}
+              on={() => {
+                working(true);
+                setPath("");
+                direct(undefined);
+              }}
+            >
+              {t("localWorktree")}
+            </Tab>
+          </Strip>
+          {range?.mode === "compare" && (
+            <Strip>
+              <Btn active={!direction} on={() => direct(undefined)}>
+                {t("changedFiles")}
+              </Btn>
+              <Btn active={direction === "left"} on={() => direct("left")}>
+                {t("leftOnly")}
+              </Btn>
+              <Btn active={direction === "right"} on={() => direct("right")}>
+                {t("rightOnly")}
+              </Btn>
+            </Strip>
           )}
-          {mode === "日志" && !(narrow && file) && (
-            <View style={{ flex: commit ? 1 : 3, minHeight: 135 }}>
-              <Strip>
-                <Btn icon="GitBranch" on={() => pick("log")}>
-                  {tip?.name ?? "所有分支"}
-                </Btn>
-                <Btn
-                  on={() => {
-                    setTip(undefined);
-                    select(undefined);
-                    setPath("");
-                  }}
-                >
-                  全部
-                </Btn>
-                {commit && (
-                  <>
-                    <Btn
-                      active={pin === commit}
-                      on={() => {
-                        if (pin && pin !== commit) {
-                          compare(
-                            { name: pin.slice(0, 7), hash: pin },
-                            { name: commit.slice(0, 7), hash: commit },
-                          );
-                          setPin(undefined);
-                        } else setPin(pin ? undefined : commit);
-                      }}
-                    >
-                      {pin && pin !== commit
-                        ? "与 " + pin.slice(0, 7) + " 比较"
-                        : pin
-                          ? "取消选择"
-                          : "选为比较起点"}
-                    </Btn>
-                    <Btn on={() => plan("Cherry-pick", { kind: "pick", hash: commit }, commit)}>
-                      Cherry-pick
-                    </Btn>
-                    <Btn on={() => plan("Revert", { kind: "revert", hash: commit }, commit)}>Revert</Btn>
-                    <Btn
-                      on={() => {
-                        setBranch({ name: commit.slice(0, 8), hash: commit, ref: "", upstream: "" });
-                        switchMode("分支");
-                      }}
-                    >
-                      从此提交新建分支
-                    </Btn>
-                  </>
-                )}
-              </Strip>
-              {selectedLine && (
-                <Bar>
-                  <Label code color={c.accent}>
-                    {selectedLine[1].slice(0, 10)}
-                  </Label>
-                  <Label grow>
-                    {selectedLine[5]} · {selectedLine[3]} · {selectedLine[2]}
-                  </Label>
-                </Bar>
-              )}
-              <Log
-                raw={log.data ?? ""}
-                hash={commit}
-                select={(id) => {
-                  select(id);
-                  setPath("");
-                }}
-                limit={limit}
-                more={() => more(limit + 150 > 1000 ? 1000 : limit + 150)}
-              />
-            </View>
+          {direction && range && (
+            <Log
+              raw={only.data ?? ""}
+              select={(id) => {
+                history(direction === "left" ? a : b);
+                select(id);
+              }}
+              limit={limit}
+              more={() => more(Math.min(100000, limit + 150))}
+            />
           )}
-          {!direction && (mode === "变更" || range) && (
-            <View style={{ ...fill, flex: 1.5, flexDirection: "row" }}>
-              {(!narrow || !file) && (
-                <View style={{ width: narrow ? "100%" : 300, borderRightWidth: 1, borderColor: c.border }}>
-                  {fileList}
-                  {mode === "变更" && (
-                    <>
-                      <Bar>
-                        <Label grow>暂存区 · {indexed.length}</Label>
-                        <Btn
-                          disabled={!r.files.length || r.files.some(conflicted)}
-                          on={() =>
-                            plan(
-                              "全部暂存",
-                              { kind: "stage", paths: r.files.map((f) => f.path) },
-                              r.files.map((f) => f.path).join("\n"),
-                            )
-                          }
-                        >
-                          全部暂存
-                        </Btn>
-                      </Bar>
-                      <Field value={msg} set={setMsg} multi hint="提交说明" />
-                      <Bar>
-                        <Btn
-                          active
-                          disabled={busy || !!r.operation || !msg.trim() || !indexed.length}
-                          on={() =>
-                            plan(
-                              "提交",
-                              { kind: "commit", message: msg, index: r.index },
-                              msg + "\n\n" + indexed.map((f) => f.path).join("\n"),
-                            )
-                          }
-                        >
-                          提交已暂存 ({indexed.length})
-                        </Btn>
-                        <Btn
-                          disabled={!indexed.length}
-                          on={() =>
-                            plan(
-                              "取消全部暂存",
-                              { kind: "unstage", paths: indexed.map((f) => f.path) },
-                              indexed.map((f) => f.path).join("\n"),
-                            )
-                          }
-                        >
-                          取消暂存
-                        </Btn>
-                      </Bar>
-                    </>
-                  )}
-                </View>
+          {!range && (
+            <View style={{ ...fill, maxWidth: 560 }}>
+              <Note>{t("compareHint")}</Note>
+              {current && (
+                <Btn icon="GitCompare" on={() => compare(current, undefined, true)}>
+                  {t("compareWithLocalWorktree")}
+                </Btn>
               )}
-              {(!narrow || file) && preview}
+              <BranchList desk={d} target="right" />
             </View>
           )}
         </>
       )}
+      {mode === "log" && !focus && (
+        <View style={{ ...fill, flex: commit ? 1 : 3, minHeight: 135 }}>{logView}</View>
+      )}
+      <View
+        style={{
+          ...fill,
+          flex: mode === "console" || (!canBrowse && mode !== "stash") || direction ? 0 : 1.5,
+          flexDirection: wide ? "row" : "column",
+          display: mode === "console" || (!canBrowse && mode !== "stash") || direction ? "none" : "flex",
+        }}
+      >
+        {mode === "stash" && !focus && (
+          <View style={wide ? { width: 280 } : { ...fill, minHeight: 155 }}>
+            <StashList
+              d={d}
+              selected={selectedStash?.hash}
+              select={(hash) => {
+                setStash(hash);
+                setPath("");
+              }}
+            />
+          </View>
+        )}
+        {!direction && canBrowse && (
+          <View style={{ ...fill, flexDirection: "row" }}>
+            {!focus && (
+              <View
+                style={{
+                  width: narrow ? "100%" : wide ? 335 : 298,
+                  borderRightWidth: 1,
+                  borderColor: c.border,
+                }}
+              >
+                {fileList}
+                {mode === "changes" && (
+                  <CommitBox
+                    key={serial}
+                    msg={message}
+                    write={write}
+                    amend={amend}
+                    set={setAmend}
+                    d={d}
+                    selected={selected}
+                    choose={check}
+                    manual={manual}
+                    toggle={() => toggle(!manual)}
+                    busy={!!busy}
+                  />
+                )}
+              </View>
+            )}
+            {(!narrow || file) && preview}
+          </View>
+        )}
+      </View>
+      {blocks.bar}
+      {(!!notice || !!running) && (
+        <Bar>
+          <Label grow color={failure ? c.statusDanger : c.foregroundMuted}>
+            {running ? running + " " + t("running") + "…" : notice}
+          </Label>
+          <Btn on={() => switchMode("console")}>{t("details")}</Btn>
+          <Btn on={() => report("")}>×</Btn>
+        </Bar>
+      )}
+      {dialogs()}
+      {confirmation()}
     </View>
   );
 }

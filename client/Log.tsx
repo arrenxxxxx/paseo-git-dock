@@ -1,3 +1,4 @@
+import { useLabels } from "./i18n";
 import { useState } from "react";
 import { View, Pressable, Text } from "react-native";
 import { FlatList } from "@getpaseo/plugin/client/ui";
@@ -12,10 +13,24 @@ function Graph({ line }: { line: string }) {
         if (char === " ") return <View key={i} style={{ width: 9 }} />;
         if (char === "*")
           return (
-            <View key={i} style={{ width: 9, height: 22, alignItems: "center", justifyContent: "center" }}>
+            <View
+              key={i}
+              style={{
+                width: 9,
+                height: 22,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
               <View style={{ width: 2, height: 22, backgroundColor: color }} />
               <View
-                style={{ position: "absolute", width: 9, height: 9, borderRadius: 5, backgroundColor: color }}
+                style={{
+                  position: "absolute",
+                  width: 9,
+                  height: 9,
+                  borderRadius: 5,
+                  backgroundColor: color,
+                }}
               />
             </View>
           );
@@ -27,7 +42,11 @@ function Graph({ line }: { line: string }) {
                   width: 2,
                   height: char === "|" ? 22 : 29,
                   backgroundColor: color,
-                  transform: [{ rotate: char === "|" ? "0deg" : char === "/" ? "39deg" : "-39deg" }],
+                  transform: [
+                    {
+                      rotate: char === "|" ? "0deg" : char === "/" ? "39deg" : "-39deg",
+                    },
+                  ],
                 }}
               />
             </View>
@@ -45,15 +64,19 @@ export function Log({
   raw,
   hash,
   select,
+  menu,
   more,
   limit,
 }: {
   raw: string;
   hash?: string;
   select: (id: string) => void;
+  menu?: (id: string) => void;
   more?: () => void;
   limit: number;
 }) {
+  const { t } = useLabels();
+
   const c = useColors(),
     [filter, set] = useState("");
   const lines = raw
@@ -62,15 +85,24 @@ export function Log({
     .filter((l) => l && l.toLowerCase().includes(filter.toLowerCase()));
   return (
     <View style={fill}>
-      <Field value={filter} set={set} hint="搜索已加载的提交、作者、分支、哈希" />
+      <Field value={filter} set={set} hint={t("searchLoadedCommitsAuthorsBranches")} />
       <FlatList
         data={lines}
         keyExtractor={(_, i) => String(i)}
-        ListEmptyComponent={<Note>没有匹配的提交</Note>}
+        ListEmptyComponent={<Note>{t("noMatchingCommits")}</Note>}
         renderItem={({ item }) => {
           const [graph, id, date, author, refs, ...subject] = item.split("\x1f");
           return (
             <Pressable
+              {...(menu && id
+                ? {
+                    onContextMenu: (e: React.MouseEvent) => {
+                      e.preventDefault();
+                      menu(id);
+                    },
+                    onLongPress: () => menu(id),
+                  }
+                : {})}
               disabled={!id}
               onPress={() => select(id)}
               style={{
@@ -102,10 +134,12 @@ export function Log({
         }}
       />
       <Bar>
-        <Label grow>Git Log · {lines.filter((l) => l.includes("\x1f")).length}</Label>
+        <Label grow>
+          Git {t("log")} · {lines.filter((l) => l.includes("\x1f")).length}
+        </Label>
         {more && (
-          <Btn on={more} disabled={limit >= 1000}>
-            加载更多
+          <Btn on={more} disabled={limit >= 100000}>
+            {t("loadMore")}
           </Btn>
         )}
       </Bar>

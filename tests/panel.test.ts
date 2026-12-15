@@ -146,7 +146,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
 }
 for (const compact of [false, true])
   test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
-    const { Desk, calls, targets, panels } = fixture();
+    const { Desk, calls, targets, panels, language } = fixture();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     let ui: any;
     const tick = async () => {
@@ -156,7 +156,7 @@ for (const compact of [false, true])
     };
     const label = (x: any): string => (typeof x === "string" ? x : (x.children?.map(label).join("") ?? ""));
     const click = async (s: string) => {
-      const btn = ui.root
+      const btn = (ui.root.findAllByType("Modal").at(-1) ?? ui.root)
         .findAllByType("Pressable")
         .find((x: any) => label(x).includes(s) && !x.props.disabled);
       assert(btn, "Missing " + s);
@@ -194,6 +194,7 @@ for (const compact of [false, true])
         const side = ui.root.findAllByType("Pressable").filter((el: any) => label(el) === "partial.ts")[i];
         await act(async () => side.props.onPress());
         await tick();
+        assert.match(label(ui.root), /比较三个版本/);
         if (compact) await click("返回");
       }
       assert.deepEqual(
@@ -240,7 +241,27 @@ for (const compact of [false, true])
       const second = await openMenuDiff();
       assert.equal(second.side, "working");
       assert.notEqual(panels["file-diff"].identity(first), panels["file-diff"].identity(second));
+      const draft = "保持原文 · test";
+      await act(async () => ui.root.findByProps({ placeholder: "提交说明" }).props.onChangeText(draft));
+      for (const [code, word] of Object.entries({
+        en: "Changes",
+        fr: "Modifications",
+        es: "Cambios",
+        ja: "変更",
+        ko: "변경 사항",
+        ar: "التغييرات",
+        ru: "Изменения",
+        "pt-BR": "Alterações",
+        "zh-CN": "变更",
+      })) {
+        await act(async () => language(code));
+        assert(label(ui.root).includes(word), code);
+        assert(ui.root.findAllByType("TextInput").some((x: any) => x.props.value === draft));
+        assert(label(ui.root).includes("beta"));
+      }
       await click("比较");
+      assert(label(ui.root).includes("topic  2222222"));
+      assert(label(ui.root).includes("main  1111111"));
       await click("main  1111111");
       await click("topic");
       const readonly = label(await rightClick("index.ts"));
@@ -250,7 +271,7 @@ for (const compact of [false, true])
       assert.deepEqual(compared, { repo: "beta", path: "src/index.ts", side: "tips", from: topic, to: main });
       const titles: string[] = [];
       const tab = { setTitle: (title: string) => titles.push(title) };
-      const renderDiff = (revision: number) =>
+      const renderDiff = (revision: number, dark = compact) =>
         h(
           QueryClientProvider,
           { client },
@@ -259,7 +280,12 @@ for (const compact of [false, true])
             workspaceId: "w",
             tab,
             layout: { compact },
-            theme: { colors: {} },
+            theme: {
+              colors: {
+                surface0: dark ? "#1E1F22" : "#FFFFFF",
+                foreground: dark ? "#FFFFFF" : "#111111",
+              },
+            },
             revision,
           }),
         );
@@ -275,8 +301,49 @@ for (const compact of [false, true])
       await act(async () => diffUi.update(renderDiff(2)));
       await tick();
       assert.equal(calls.filter(([m, q]) => m === "desk.patch" && q.range?.mode === "compare").length, 2);
-      await act(async () => diffUi.unmount());
       await click("index.ts");
+      const hasColor = (view: any, color: string) =>
+        view.root.findAllByType("View").some((x: any) => x.props.style?.backgroundColor === color);
+      assert(hasColor(ui, compact ? "#294666" : "#DCEBFC"));
+      if (!compact) assert(hasColor(ui, "#A9CAEF"));
+      const setColor = async (value: string) =>
+        act(async () => ui.root.findByProps({ placeholder: "#RRGGBB" }).props.onChangeText(value));
+      await click("差异配色");
+      await setColor("#123");
+      assert(
+        ui.root
+          .findByType("Modal")
+          .findAllByType("Pressable")
+          .find((x: any) => label(x) === "保存").props.disabled,
+      );
+      await setColor("#123456");
+      assert(hasColor(ui, "#123456"));
+      await click("取消");
+      assert(!hasColor(ui, "#123456"));
+      await click("差异配色");
+      await setColor("#123456");
+      await click("保存");
+      assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
+      await click("差异配色");
+      const fixedMode = compact ? "浅色" : "深色";
+      const fixedColor = compact ? "#DCEBFC" : "#294666";
+      await click(fixedMode);
+      assert(label(ui.root.findByType("Modal")).includes("差异配色 · " + fixedMode));
+      assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
+      await click("取消");
+      assert(hasColor(ui, "#123456"));
+      await click("差异配色");
+      await click(fixedMode);
+      await click("保存");
+      assert(hasColor(ui, fixedColor) && hasColor(diffUi, fixedColor));
+      await click("差异配色");
+      assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
+      await click("随 Paseo 主题切换");
+      await click("保存");
+      assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
+      await act(async () => diffUi.update(renderDiff(2, !compact)));
+      assert(hasColor(diffUi, fixedColor));
+      await act(async () => diffUi.unmount());
       assert.match(label(ui.root), /after/);
       assert(
         calls.some(
@@ -290,18 +357,45 @@ for (const compact of [false, true])
       assert(calls.some(([method, q]) => method === "desk.patch" && q.range?.mode === "commit"));
       await click("变更");
       await click("index.ts");
+      assert.doesNotMatch(label(ui.root), /三个版本/);
       await click("回滚");
+      assert.equal(ui.root.findAllByType("Modal").length, 1);
+      assert(label(ui.root).includes("after"));
       await click("取消");
       assert(!calls.some(([m]) => m === "desk.run"));
       if (compact) await click("返回");
+      await click("Dao.java");
+      const actions = ui.root.findAllByType("Pressable").map(label);
+      assert(actions.includes("加入 Git 管理"));
+      assert(!actions.some((s: string) => /三个版本|^历史$|^已暂存$|^未暂存$/.test(s)));
+      if (compact) await click("返回");
       const menu = await rightClick("Dao.java");
       assert.match(label(menu), /加入 Git 管理/);
+      assert.doesNotMatch(label(menu), /三个版本|文件历史/);
       await act(async () => menu.findByProps({ accessibilityLabel: "加入 Git 管理" }).props.onPress());
       await tick();
       const writes = calls.filter(([method]) => method === "desk.run");
       assert.equal(writes.length, 1);
       assert.equal(writes[0][1].repo, "beta");
       assert.deepEqual(writes[0][1].op, { kind: "stage", paths: ["core/src/main/java/example/Dao.java"] });
+      await click("日志");
+      await click("Fetch");
+      assert.equal(calls.filter(([m, q]) => m === "desk.run" && q.op.kind === "fetch").length, 1);
+      assert.equal(ui.root.findAllByType("Modal").length, 0);
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "覆盖工作区此块" }).length, 0);
+      if (compact) {
+        assert(label(ui.root).includes("after"));
+        await click("返回");
+      }
+      assert(label(ui.root).includes("Test commit"));
+      await click("变更");
+      await click("index.ts");
+      await act(async () => ui.root.findByProps({ accessibilityLabel: "覆盖工作区此块" }).props.onPress());
+      await tick();
+      assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.mode, "rollback");
+      assert.equal(ui.root.findAllByType("Modal").length, 0);
+      await click("撤销上一步");
+      assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.kind, "undoBlock");
     } finally {
       await act(async () => ui?.unmount());
       client.clear();
