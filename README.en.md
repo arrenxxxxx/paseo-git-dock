@@ -2,9 +2,9 @@
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
-Switch repositories, stage individual changes, commit and compare branches in Paseo. Open Git Dock in a workspace or in Explorer.
+Review code, stage changes, commit and compare branches in a Paseo workspace or Explorer. If your workspace contains several Git repositories, click the repository name in the upper left to switch between them.
 
-![Git Dock with staged files and the commit box on the left and a split diff on the right](assets/workspace-en.jpg)
+![Git Dock 0.2.0 in dark mode, with files grouped by staging status and a side-by-side diff of search.ts showing 8 additions and 4 deletions](assets/workspace-en.jpg)
 
 ## Install
 
@@ -17,6 +17,14 @@ paseo plugin add npm:paseo-git-dock
 Choose either the [npm release](https://www.npmjs.com/package/paseo-git-dock) or the development version. To install the latter, run `paseo plugin add git:arrenxxxxx/paseo-git-dock`.
 
 Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
+
+## Read the workspace
+
+The screenshot shows the Aurora interface in 0.2.0 with a sample repository, `atlas-web`.
+
+- **`↑ 2 ↓ 0` beside the branch** means the current branch is two commits ahead of its upstream and zero behind. Hover over the counts or tap them to see the upstream name. Git Dock uses local Git data. Click **Fetch** to refresh remote-tracking branches.
+- **Changes 8** counts eight changed files. A partially staged file appears under both **Staged** and **Unstaged** so you can review each part separately.
+- **`+8 −4` beside the filename** counts eight added lines and four deleted lines in the current diff. On wider screens, switch between **Unified** and **Side by side**. In the latter view, **Ignore whitespace** updates the counts to reflect the visible changes.
 
 ## Choose which changes to keep
 
@@ -40,7 +48,7 @@ Comparisons between historical revisions are read-only. Choose **Local worktree*
 
 ## Diff colors
 
-Open **Diff colors** to follow Paseo or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, preview the change and save it on this device.
+Open **More → Diff colors** in the main Git Dock panel. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. The main panel and separate diff tabs share these settings on this device.
 
 ![Light and dark presets for deleted, modified and added lines with inline highlights](docs/images/colors-en.svg)
 

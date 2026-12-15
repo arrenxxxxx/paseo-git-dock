@@ -84,9 +84,9 @@ export function Menu({
             backgroundColor: c.surface1,
             borderColor: c.border,
             borderWidth: 1,
-            borderRadius: 8,
+            borderRadius: 13,
             overflow: "hidden",
-            boxShadow: "0 6px 20px rgba(0,0,0,0.16)",
+            boxShadow: "0 12px 36px rgba(0,0,0,0.24)",
           }}
         >
           {back && (

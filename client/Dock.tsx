@@ -12,7 +12,7 @@ import {
 import { ScrollView, FlatList, Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { View, Pressable, Platform } from "react-native";
+import { View, Text, Pressable, Platform } from "react-native";
 import { z } from "zod";
 import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
@@ -25,6 +25,8 @@ import {
   Dialog,
   MenuRow,
   Tab,
+  Badge,
+  sans,
   Theme,
   Label,
   Bar,
@@ -41,12 +43,13 @@ import { Files } from "./Files";
 import { ScanButton, useRepositories } from "./Repositories";
 import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
+import { DiffColorsDialog } from "./DiffColors";
 import { useBlockActions } from "./BlockActions";
 import { Log } from "./Log";
 import { LogSplit } from "./LogSplit";
 import { useDockTheme } from "./theme";
+import { BranchAccent, Tracking } from "./BranchAccent";
 
-const toolbarHeight = 48;
 const tabSchema = z.object({ repo: z.string() });
 export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspacePanelProps) {
   const theme = useDockTheme(host);
@@ -77,8 +80,11 @@ export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspaceP
   const header = (branch?: ReactNode, actions?: ReactNode) => (
     <View
       style={{
-        height: toolbarHeight,
+        height: narrow ? 48 : 86,
         backgroundColor: c.surface1,
+        ...(Platform.OS === "web" && {
+          backgroundImage: `linear-gradient(110deg, ${c.statusSuccess}0A, ${c.violet}11 54%, ${c.link}06)`,
+        }),
         borderBottomWidth: 1,
         borderColor: c.border,
       }}
@@ -86,76 +92,93 @@ export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspaceP
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, alignItems: "center", gap: 6, paddingHorizontal: 12 }}
+        contentContainerStyle={{ flexGrow: 1, alignItems: "center", gap: 10, paddingHorizontal: 12 }}
       >
-        {!narrow && (
-          <View
-            style={{
+        <View style={{ flexDirection: narrow ? "row" : "column", alignItems: "flex-start", gap: 3 }}>
+          <Pressable
+            accessibilityRole="button"
+            ref={repoButton}
+            collapsable={false}
+            accessibilityState={{ expanded: pickerOpen }}
+            disabled={!rows.length}
+            onPress={openPicker}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
               flexDirection: "row",
               alignItems: "center",
-              gap: 8,
-              paddingEnd: 15,
-              borderEndWidth: 1,
-              borderColor: c.border,
-            }}
+              gap: 9,
+              paddingHorizontal: 5,
+              minHeight: narrow ? 32 : 41,
+              borderRadius: 10,
+              backgroundColor: pickerOpen || pressed || hovered ? c.surface2 : undefined,
+            })}
           >
-            <Icon name="GitBranch" color={c.statusSuccess} size={20} />
-            <Label bold title>
-              Git Dock
-            </Label>
+            {!narrow && (
+              <View
+                style={{
+                  width: 36,
+                  height: 36,
+                  borderRadius: 11,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: "#64D7C2",
+                  ...(Platform.OS === "web" && {
+                    backgroundImage: "linear-gradient(135deg,#74F3CD,#65B7D7 65%,#9985E9)",
+                  }),
+                }}
+              >
+                <Icon name="GitBranch" size={22} color="#133441" />
+              </View>
+            )}
+            <View style={{ maxWidth: narrow ? 125 : 245 }}>
+              {!narrow && (
+                <Text
+                  style={{
+                    color: c.foregroundMuted,
+                    fontFamily: sans,
+                    fontSize: 10,
+                    letterSpacing: 1.8,
+                    fontWeight: "600",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  Git Dock
+                </Text>
+              )}
+              <Label bold title={!narrow}>
+                {active?.name ?? t("selectRepository")}
+              </Label>
+            </View>
+            {rows.length > 1 && <Badge color={c.foregroundMuted}>{rows.length}</Badge>}
+            <Icon name={pickerOpen ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
+          </Pressable>
+          {branch}
+        </View>
+        {narrow ? <View style={{ flexGrow: 1 }} /> : <BranchAccent />}
+        <View style={{ flexDirection: narrow ? "row" : "column", alignItems: "flex-end", gap: 4 }}>
+          {actions && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>{actions}</View>}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <ScanButton workspaceId={workspaceId} settings={settings} depth={depth} />
+            <Btn
+              icon="Plus"
+              on={() => {
+                setPicker(undefined);
+                create(true);
+              }}
+            >
+              {t("repository")}
+            </Btn>
+            <Btn
+              icon="RefreshCw"
+              on={() => {
+                setPicker(undefined);
+                refresh();
+              }}
+              disabled={list.isFetching}
+            >
+              {t("refresh")}
+            </Btn>
           </View>
-        )}
-        <Pressable
-          accessibilityRole="button"
-          ref={repoButton}
-          collapsable={false}
-          accessibilityState={{ expanded: pickerOpen }}
-          disabled={!rows.length}
-          onPress={openPicker}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 7,
-            paddingHorizontal: 9,
-            height: 32,
-            borderRadius: 6,
-            backgroundColor: pickerOpen || pressed || hovered ? c.surface2 : undefined,
-          })}
-        >
-          <View style={{ maxWidth: narrow ? 125 : 210 }}>
-            <Label bold>{active?.name ?? t("selectRepository")}</Label>
-          </View>
-          <View
-            style={{ paddingHorizontal: 6, paddingVertical: 1, backgroundColor: c.surface2, borderRadius: 6 }}
-          >
-            <Label color={c.foregroundMuted}>{rows.length}</Label>
-          </View>
-          <Icon name={pickerOpen ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
-        </Pressable>
-        <ScanButton workspaceId={workspaceId} settings={settings} depth={depth} />
-        {branch}
-        <View style={{ flexGrow: 1 }} />
-        {actions}
-        <View style={{ height: 18, width: 1, backgroundColor: c.border }} />
-        <Btn
-          icon="Plus"
-          on={() => {
-            setPicker(undefined);
-            create(true);
-          }}
-        >
-          {t("repository")}
-        </Btn>
-        <Btn
-          icon="RefreshCw"
-          on={() => {
-            setPicker(undefined);
-            refresh();
-          }}
-          disabled={list.isFetching}
-        >
-          {t("refresh")}
-        </Btn>
+        </View>
       </ScrollView>
     </View>
   );
@@ -311,7 +334,13 @@ type Props = {
   openTree: (path: string) => void;
 };
 const initial = "(initial)";
-const tabs: Mode[] = ["changes", "log", "compare", "stash", "console"];
+const tabs = [
+  ["changes", "Layers", "link"],
+  ["log", "History", "violet"],
+  ["compare", "GitCompare", "statusSuccess"],
+  ["stash", "Archive", "statusWarning"],
+  ["console", "Terminal", "statusDanger"],
+] as const;
 function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, header, openTree }: Props) {
   const { t, feedback, locale } = useLabels();
 
@@ -702,63 +731,76 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       }}
     />
   );
+  const fileActions = file && (
+    <>
+      {narrow && <Btn on={() => setPath("")}>{t("back")}</Btn>}
+      {mode === "changes" &&
+        (conflicted(file) ? (
+          <Btn active on={() => show({ kind: "versions", path })}>
+            {t("resolveConflict") + "…"}
+          </Btn>
+        ) : (
+          <>
+            {bothSides && (
+              <>
+                <Btn active={!index} on={() => setIndex(false)}>
+                  {t("unstaged")}
+                </Btn>
+                <Btn active={index} on={() => setIndex(true)}>
+                  {t("staged")}
+                </Btn>
+              </>
+            )}
+            <Btn
+              icon={index ? "Minus" : "Plus"}
+              color={c.statusSuccess}
+              disabled={!!busy}
+              on={() => stage(file, !index)}
+            >
+              {t(stageAction(file, index))}
+            </Btn>
+            {!index && patch.data && api.canRestore(file) && (
+              <Btn
+                danger
+                on={() =>
+                  plan(
+                    t("discardUnstagedChanges"),
+                    { kind: "restore", path, version: patch.data!.version },
+                    path + "\n" + t("discardWarning"),
+                  )
+                }
+              >
+                {t("rollback") + "…"}
+              </Btn>
+            )}
+            {hasThreeVersions(file) && (
+              <Btn on={() => show({ kind: "versions", path })}>{t("compareThreeVersions")}</Btn>
+            )}
+          </>
+        ))}
+      {mode === "compare" && (
+        <Label>
+          {a?.name} → {local ? t("local") : b?.name}
+        </Label>
+      )}
+      {(mode !== "changes" || hasHistory(file)) && (
+        <Btn icon="History" on={() => history(current, path)}>
+          {t("history")}
+        </Btn>
+      )}
+      {blocks.controls}
+    </>
+  );
   const preview = file ? (
     <View style={fill}>
-      <Strip>
-        {narrow && <Btn on={() => setPath("")}>{t("back")}</Btn>}
-        {mode === "changes" &&
-          (conflicted(file) ? (
-            <Btn active on={() => show({ kind: "versions", path })}>
-              {t("resolveConflict") + "…"}
-            </Btn>
-          ) : (
-            <>
-              {bothSides && (
-                <>
-                  <Btn active={!index} on={() => setIndex(false)}>
-                    {t("unstaged")}
-                  </Btn>
-                  <Btn active={index} on={() => setIndex(true)}>
-                    {t("staged")}
-                  </Btn>
-                </>
-              )}
-              <Btn disabled={!!busy} on={() => stage(file, !index)}>
-                {t(stageAction(file, index))}
-              </Btn>
-              {!index && patch.data && api.canRestore(file) && (
-                <Btn
-                  danger
-                  on={() =>
-                    plan(
-                      t("discardUnstagedChanges"),
-                      { kind: "restore", path, version: patch.data!.version },
-                      path + "\n" + t("discardWarning"),
-                    )
-                  }
-                >
-                  {t("rollback") + "…"}
-                </Btn>
-              )}
-              {hasThreeVersions(file) && (
-                <Btn on={() => show({ kind: "versions", path })}>{t("compareThreeVersions")}</Btn>
-              )}
-            </>
-          ))}
-        {mode === "compare" && (
-          <Label>
-            {a?.name} → {local ? t("local") : b?.name}
-          </Label>
-        )}
-        {(mode !== "changes" || hasHistory(file)) && (
-          <Btn on={() => history(current, path)}>{t("history")}</Btn>
-        )}
-        {blocks.controls}
-      </Strip>
       {patch.data ? (
         <Diff
           key={path + index + JSON.stringify(range)}
           text={patch.data.text}
+          controls={fileActions}
+          status={
+            mode === "changes" ? (conflicted(file) ? "conflict" : index ? "staged" : "unstaged") : undefined
+          }
           path={path}
           narrow={narrow}
           indexed={index}
@@ -785,7 +827,10 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
           }
         />
       ) : (
-        <Note>{patch.error ? t("cannotLoadDiff") : t("loadingDiff") + "…"}</Note>
+        <>
+          <Strip>{fileActions}</Strip>
+          <Note>{patch.error ? t("cannotLoadDiff") : t("loadingDiff") + "…"}</Note>
+        </>
       )}
     </View>
   ) : (
@@ -1032,9 +1077,12 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         return <Rewrite d={d} hash={p.hash} />;
       case "patch":
         return <PatchForm d={d} />;
+      case "diffColors":
+        return <DiffColorsDialog close={() => show(undefined)} />;
       case "tools":
         return (
           <Menu anchor={p.anchor} label={t("more")} width={330} close={() => show(undefined)}>
+            <MenuRow title={t("diffColors") + "…"} icon="Palette" on={() => show({ kind: "diffColors" })} />
             <MenuRow title={t("manageRemotes") + "…"} icon="Globe" on={() => show({ kind: "remotes" })} />
             <MenuRow title={t("fetchOptions") + "…"} icon="Download" on={() => show({ kind: "fetch" })} />
             <MenuRow title={t("worktrees") + "…"} icon="FolderTree" on={() => show({ kind: "worktrees" })} />
@@ -1093,6 +1141,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             <View
               style={{
                 width: narrow ? "100%" : wide ? 335 : 298,
+                backgroundColor: c.surface1,
                 borderRightWidth: 1,
                 borderColor: c.border,
               }}
@@ -1135,32 +1184,35 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
               gap: 6,
               height: 32,
               paddingHorizontal: 8,
-              borderRadius: 6,
-              backgroundColor: pressed || hovered ? c.surface2 : undefined,
+              borderRadius: 9,
+              borderWidth: 1,
+              borderColor: c.violet + "33",
+              backgroundColor: c.violet + (pressed || hovered ? "29" : "13"),
             })}
           >
-            <Icon name="GitBranch" size={15} color={c.link} />
+            <Icon name="GitBranch" size={15} color={c.violet} />
             <View style={{ maxWidth: narrow ? 130 : 212 }}>
-              <Label bold color={c.link}>
+              <Label code bold color={c.violet}>
                 {r.current}
               </Label>
             </View>
-            <Icon name="ChevronDown" size={13} color={c.link} />
+            <Icon name="ChevronDown" size={13} color={c.violet} />
           </Pressable>
-          {wide && !!r.tracking && (
-            <View style={{ maxWidth: 220 }}>
-              <Label color={c.foregroundMuted}>{r.tracking}</Label>
-            </View>
-          )}
+          <Tracking key={r.tracking} value={r.tracking} />
         </View>,
         <>
           <Btn icon="Download" disabled={!!busy} on={() => run("Fetch", { kind: "fetch" })}>
             {locale === "zh-CN" ? "Fetch" : t("fetch")}
           </Btn>
-          <Btn icon="ArrowDownLeft" disabled={!!busy} on={() => show({ kind: "pull" })}>
+          <Btn color={c.link} icon="ArrowDownLeft" disabled={!!busy} on={() => show({ kind: "pull" })}>
             {locale === "zh-CN" ? "Pull" : t("pull")}
           </Btn>
-          <Btn icon="ArrowUpRight" disabled={!!busy} on={() => show({ kind: "push" })}>
+          <Btn
+            color={c.statusSuccess}
+            icon="ArrowUpRight"
+            disabled={!!busy}
+            on={() => show({ kind: "push" })}
+          >
             {locale === "zh-CN" ? "Push" : t("push")}
           </Btn>
           <MenuButton icon="Ellipsis" on={(anchor) => show({ kind: "tools", anchor })}>
@@ -1169,13 +1221,16 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         </>,
       )}
       <Strip>
-        {tabs.map((m) => (
-          <Tab key={m} active={mode === m} on={() => switchMode(m)}>
-            {m === "changes"
-              ? t("changes") + " " + r.files.length
-              : m === "stash"
-                ? t("stash") + " " + (refs.data?.stashes.length ?? 0)
-                : t(m)}
+        {tabs.map(([m, icon, tone]) => (
+          <Tab
+            key={m}
+            active={mode === m}
+            on={() => switchMode(m)}
+            icon={icon}
+            color={c[tone]}
+            count={m === "changes" ? r.files.length : m === "stash" ? refs.data?.stashes.length : undefined}
+          >
+            {t(m)}
           </Tab>
         ))}
         {!file && blocks.controls}
@@ -1332,7 +1387,9 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         >
           {browser}
         </LogSplit>
-      ) : browser}
+      ) : (
+        browser
+      )}
       <FloatingStatus>
         {blocks.bar}
         {(!!notice || !!running) && (

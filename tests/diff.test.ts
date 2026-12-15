@@ -46,7 +46,7 @@ test("device settings have independent modes and preserve text contrast", () => 
   const previous = { light: { ...values.light, modified: "#123456" }, dark: values.dark };
   assert.deepEqual(diffColors.schema.parse(previous), { ...previous, mode: "followTheme" });
   assert.equal(values.light.added, "#E6F4E4");
-  assert.equal(values.dark.modified, "#294666");
+  assert.equal(values.dark.modified, "#22334C");
   assert.equal(themeMode("#000"), "dark");
   assert.equal(themeMode("rgb(32, 34, 39)"), "dark");
   assert.equal(themeMode("#FAFAFA"), "light");

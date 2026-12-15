@@ -52,7 +52,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
           ],
           current: "main",
           head: main,
-          tracking: "",
+          tracking: repo === "alpha" ? "upstream/main +2 -0" : "",
           error: "",
           index: "",
         }));
@@ -196,9 +196,21 @@ for (const compact of [false, true])
       const surface = (color: string) => ui.root.findAllByType("View").some(
         (v: any) => v.props.style?.backgroundColor === color,
       );
-      assert(surface(compact ? "#212630" : "#F5F7FB"));
+      assert(surface(compact ? "#15171D" : "#F5F7FB"));
       assert.equal(label(ui.root).includes("Git Dock"), !compact);
       assert.equal(label(ui.root).includes("after"), !compact);
+      const tracking = ui.root.findByProps({ accessibilityLabel: "upstream/main +2 -0" });
+      assert.equal(label(tracking), "↑ 2↓ 0");
+      await act(async () => tracking.props.onHoverIn());
+      assert.match(label(tracking), /upstream\/main/);
+      await act(async () => tracking.props.onHoverOut());
+      assert.equal(label(tracking), "↑ 2↓ 0");
+      if (!compact) {
+        assert.match(label(ui.root), /\+1−1/);
+        await click("统一视图");
+        assert.match(label(ui.root), /\+1−1/);
+        await click("并排视图");
+      }
       if (!compact) assert(surface("#DEEBFF"));
       const commitField = ui.root.findByProps({ placeholder: "提交说明" });
       const search = () => ui.root.findByProps({ placeholder: "搜索仓库或当前分支" });
@@ -234,6 +246,7 @@ for (const compact of [false, true])
       assert.equal(ui.root.findByProps({ placeholder: "提交说明" }), commitField);
       await click("alpha");
       await click("beta");
+      assert.doesNotMatch(label(ui.root), /↑ 2|↓ 0|upstream\/main/);
       await click("更多");
       menuAtButton("更多");
       await dismiss();
@@ -390,11 +403,17 @@ for (const compact of [false, true])
       await click("index.ts");
       const hasColor = (view: any, color: string) =>
         view.root.findAllByType("View").some((x: any) => x.props.style?.backgroundColor === color);
-      assert(hasColor(ui, compact ? "#294666" : "#DCEBFC"));
+      assert(hasColor(ui, compact ? "#22334C" : "#DCEBFC"));
       if (!compact) assert(hasColor(ui, "#A9CAEF"));
+      assert.doesNotMatch(label(diffUi.root), /差异配色/);
+      const openColors = async () => {
+        assert.doesNotMatch(label(ui.root), /差异配色/);
+        await click("更多");
+        await click("差异配色");
+      };
       const setColor = async (value: string) =>
         act(async () => ui.root.findByProps({ placeholder: "#RRGGBB" }).props.onChangeText(value));
-      await click("差异配色");
+      await openColors();
       await setColor("#123");
       assert(
         ui.root
@@ -406,24 +425,24 @@ for (const compact of [false, true])
       assert(hasColor(ui, "#123456"));
       await click("取消");
       assert(!hasColor(ui, "#123456"));
-      await click("差异配色");
+      await openColors();
       await setColor("#123456");
       await click("保存");
       assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
-      await click("差异配色");
+      await openColors();
       const fixedMode = compact ? "浅色" : "深色";
-      const fixedColor = compact ? "#DCEBFC" : "#294666";
+      const fixedColor = compact ? "#DCEBFC" : "#22334C";
       await click(fixedMode);
       assert(label(ui.root.findByType("Modal")).includes("差异配色 · " + fixedMode));
       assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
       await click("取消");
       assert(hasColor(ui, "#123456"));
-      await click("差异配色");
+      await openColors();
       await click(fixedMode);
       await click("保存");
       assert(hasColor(ui, fixedColor) && hasColor(diffUi, fixedColor));
-      assert(surface(compact ? "#F5F7FB" : "#212630"));
-      await click("差异配色");
+      assert(surface(compact ? "#F5F7FB" : "#15171D"));
+      await openColors();
       assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
       await click("随 Paseo 主题切换");
       assert(label(ui.root.findByType("Modal")).includes("差异配色 · " + (compact ? "深色" : "浅色")));
@@ -587,7 +606,7 @@ test("block arrows sit on one continuous band for consecutive added or removed l
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     const bands = ui.root.findAllByType("View").filter((v: any) => v.props.style?.width === 40);
     assert.deepEqual(bands.map((v: any) => v.props.style.backgroundColor),
-      ["#553437", "#553437", "#1E1F22", "#294436", "#294436", "#294436"]);
+      ["#3B232D", "#3B232D", "#15171D", "#18352E", "#18352E", "#18352E"]);
     assert.deepEqual(bands.map((v: any) => v.findAllByType("Pressable").length), [2, 0, 0, 2, 0, 0]);
     const arrow = bands[3].findAllByType("Pressable")[0];
     assert.equal(arrow.props.style({}).backgroundColor, "transparent");

@@ -94,7 +94,9 @@ export function Btn({
   wide,
   color,
   icon,
+  primary,
 }: {
+  primary?: boolean;
   children: ReactNode;
   on: () => void;
   active?: boolean;
@@ -105,6 +107,7 @@ export function Btn({
   icon?: string;
 }) {
   const c = useColors();
+  const ink = primary ? c.onPrimary : danger ? c.statusDanger : active ? c.link : (color ?? c.foreground);
   return (
     <Pressable
       accessibilityRole="button"
@@ -117,24 +120,23 @@ export function Btn({
         flexDirection: "row",
         alignItems: "center",
         gap: 6,
-        borderRadius: 6,
-        opacity: disabled ? 0.45 : 1,
-        backgroundColor: active
-          ? danger
-            ? c.statusDanger
-            : c.accent
+        borderRadius: 8,
+        opacity: disabled ? 0.46 : pressed ? 0.78 : 1,
+        backgroundColor: primary
+          ? c.primary
           : pressed || hovered
             ? c.surface2
-            : "transparent",
+            : active
+              ? danger
+                ? c.statusDanger + "20"
+                : c.selected
+              : "transparent",
       })}
     >
       {icon && (
-        <Icon name={icon} size={14} color={active ? c.accentForeground : (color ?? c.foregroundMuted)} />
+        <Icon name={icon} size={15} color={primary || active || danger || color ? ink : c.foregroundMuted} />
       )}
-      <Label
-        grow={wide}
-        color={active ? c.accentForeground : danger ? c.statusDanger : (color ?? c.foreground)}
-      >
+      <Label grow={wide} bold={primary || active} color={ink}>
         {children}
       </Label>
     </Pressable>
@@ -145,6 +147,7 @@ export function Field({
   set,
   hint,
   multi,
+  search,
   autoFocus,
   onEscape,
 }: {
@@ -152,43 +155,52 @@ export function Field({
   set: (s: string) => void;
   hint: string;
   multi?: boolean;
+  search?: boolean;
   autoFocus?: boolean;
   onEscape?: () => void;
 }) {
   const t = useContext(Theme),
     c = t.colors;
   return (
-    <TextInput
-      value={value}
-      onChangeText={set}
-      placeholder={hint}
-      autoFocus={autoFocus}
-      onKeyPress={
-        onEscape
-          ? (e) => {
-              if (e.nativeEvent.key === "Escape") onEscape();
-            }
-          : undefined
-      }
-      placeholderTextColor={c.foregroundMuted}
-      autoCorrect={false}
-      autoCapitalize="none"
-      multiline={multi}
-      style={{
-        backgroundColor: c.input,
-        fontFamily: sans,
-        borderWidth: 1,
-        borderColor: c.border,
-        color: c.foreground,
-        padding: 9,
-        borderRadius: 6,
-        marginHorizontal: 10,
-        marginVertical: 5,
-        minHeight: multi ? 64 : 32,
-        maxHeight: multi ? 180 : undefined,
-        fontSize: t.fontSize?.sm ?? 13,
-      }}
-    />
+    <View>
+      {search && (
+        <View pointerEvents="none" style={{ position: "absolute", start: 20, top: 15, zIndex: 1 }}>
+          <Icon name="Search" size={15} color={c.foregroundMuted} />
+        </View>
+      )}
+      <TextInput
+        value={value}
+        onChangeText={set}
+        placeholder={hint}
+        autoFocus={autoFocus}
+        onKeyPress={
+          onEscape
+            ? (e) => {
+                if (e.nativeEvent.key === "Escape") onEscape();
+              }
+            : undefined
+        }
+        placeholderTextColor={c.foregroundMuted}
+        autoCorrect={false}
+        autoCapitalize="none"
+        multiline={multi}
+        style={{
+          backgroundColor: c.input,
+          fontFamily: sans,
+          borderWidth: 1,
+          borderColor: c.border,
+          color: c.foreground,
+          padding: 9,
+          paddingStart: search ? 31 : 9,
+          borderRadius: 9,
+          marginHorizontal: 10,
+          marginVertical: 5,
+          minHeight: multi ? 64 : 32,
+          maxHeight: multi ? 180 : undefined,
+          fontSize: t.fontSize?.sm ?? 13,
+        }}
+      />
+    </View>
   );
 }
 export function FloatingStatus({ children }: { children: ReactNode }) {
@@ -199,7 +211,7 @@ export function FloatingStatus({ children }: { children: ReactNode }) {
     >
       <View
         pointerEvents="box-none"
-        style={{ width: "100%", maxWidth: 520, borderRadius: 6, overflow: "hidden" }}
+        style={{ width: "100%", maxWidth: 520, borderRadius: 9, overflow: "hidden" }}
       >
         {children}
       </View>
@@ -245,8 +257,8 @@ export function Dialog({
           style={{
             position: "absolute",
             inset: 0,
-            backgroundColor: c.foreground,
-            opacity: 0.18,
+            backgroundColor: "#080C16",
+            opacity: 0.46,
           }}
         />
         <View
@@ -254,11 +266,11 @@ export function Dialog({
             width: Math.min(screen.width - 24, width),
             maxHeight: screen.height * 0.84,
             backgroundColor: c.surface0,
-            borderRadius: 10,
+            borderRadius: 15,
             borderWidth: 1,
             borderColor: c.border,
             overflow: "hidden",
-            boxShadow: "0 10px 36px " + c.border,
+            boxShadow: "0 16px 48px rgba(0,0,0,0.24)",
           }}
         >
           <Bar>
@@ -327,7 +339,7 @@ export function MenuRow({
         gap: 9,
         flexDirection: "row",
         alignItems: "center",
-        borderRadius: 5,
+        borderRadius: 8,
         opacity: disabled ? 0.45 : 1,
         backgroundColor: active ? c.selected : pressed || hovered ? c.surface2 : undefined,
       })}
@@ -359,23 +371,57 @@ export function Check({
     </Btn>
   );
 }
-export function Tab({ active, on, children }: { active: boolean; on: () => void; children: ReactNode }) {
+export function Badge({ children, color }: { children: ReactNode; color: string }) {
+  return (
+    <View
+      style={{ backgroundColor: color + "19", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 }}
+    >
+      <Label code color={color}>
+        {children}
+      </Label>
+    </View>
+  );
+}
+
+export function Tab({
+  active,
+  on,
+  children,
+  icon,
+  color,
+  count,
+}: {
+  active: boolean;
+  on: () => void;
+  children: ReactNode;
+  icon?: string;
+  color?: string;
+  count?: number;
+}) {
   const c = useColors();
+  const ink = active ? c.link : c.foregroundMuted;
   return (
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
       onPress={on}
-      style={{
-        paddingHorizontal: 13,
-        paddingVertical: 7,
-        borderBottomWidth: 2,
-        borderColor: active ? c.link : "transparent",
-      }}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 7,
+        paddingHorizontal: 11,
+        paddingVertical: 6,
+        borderRadius: 9,
+        borderWidth: 1,
+        borderColor: active ? c.link + "35" : "transparent",
+        backgroundColor: active ? c.selected : pressed || hovered ? c.surface2 : undefined,
+      })}
     >
-      <Label bold={active} color={active ? c.link : c.foregroundMuted}>
+      {icon && <Icon name={icon} size={16} color={color ?? ink} />}
+      <Label bold={active} color={ink}>
         {children}
       </Label>
+      {count !== undefined && <Badge color={ink}>{count}</Badge>}
     </Pressable>
   );
 }

@@ -1,57 +1,48 @@
-import { useContext, useState, type ReactNode } from "react";
+import { useContext, useState } from "react";
 import { View, Pressable } from "react-native";
-import type { SettingsState } from "@getpaseo/plugin/client";
+import { useSettings, type SettingsState } from "@getpaseo/plugin/client";
 import { Theme, Bar, Btn, Dialog, Field, Label, Note, Tab, fill, useColors } from "./ui";
+import { CodeRow } from "./Diff";
+import { splitPatch } from "./diff-model";
 import { useLabels } from "./i18n";
 import { colorModes, defaults, diffColors, hex, themeMode, type Palette } from "./diff-colors";
 
 type Settings = SettingsState<typeof diffColors.schema>;
 const keys = Object.keys(defaults.light) as (keyof Palette)[];
-export function ColorButton({
-  settings,
-  preview,
-}: {
-  settings: Settings;
-  preview: (palette: Palette) => ReactNode;
-}) {
+const example = splitPatch(
+  "@@ -1,4 +1,4 @@\n const id = 1;\n-debug(id);\n const n = 2;\n-limit = 10;\n+limit = 20;\n+save(id);",
+  true,
+).slice(1);
+
+export function DiffColorsDialog({ close }: { close: () => void }) {
   const { t } = useLabels();
-  const c = useColors();
-  const [opened, open] = useState(false);
-  const close = () => open(false);
+  const settings = useSettings(diffColors);
+  if (settings.status === "ready") return <Editor settings={settings} close={close} />;
+  if (settings.status === "loading") {
+    return <Dialog title={t("diffColors")} close={close}><Note>{t("loading")}</Note></Dialog>;
+  }
   return (
-    <>
-      <Btn color={c.link} icon="Palette" disabled={settings.status === "loading"} on={() => open(true)}>
-        {t("diffColors")}
-      </Btn>
-      {opened && settings.status === "ready" && (
-        <Editor settings={settings} close={close} preview={preview} />
-      )}
-      {opened && (settings.status === "invalid" || settings.status === "error") && (
-        <Dialog
-          title={t("diffColors")}
-          close={close}
-          actions={
-            <>
-              <Btn on={() => void settings.reload()}>{t("refresh")}</Btn>
-              {settings.status === "invalid" && <Btn on={() => void settings.reset()}>{t("reset")}</Btn>}
-            </>
-          }
-        >
-          <Note error>{settings.saveError ?? settings.error}</Note>
-        </Dialog>
-      )}
-    </>
+    <Dialog
+      title={t("diffColors")}
+      close={close}
+      actions={
+        <>
+          <Btn on={() => void settings.reload()}>{t("refresh")}</Btn>
+          {settings.status === "invalid" && <Btn on={() => void settings.reset()}>{t("reset")}</Btn>}
+        </>
+      }
+    >
+      <Note error>{settings.saveError ?? settings.error}</Note>
+    </Dialog>
   );
 }
 
 function Editor({
   settings,
   close,
-  preview,
 }: {
   settings: Extract<Settings, { status: "ready" }>;
   close: () => void;
-  preview: (palette: Palette) => ReactNode;
 }) {
   const { t } = useLabels();
   const c = useColors();
@@ -103,7 +94,11 @@ function Editor({
           </Tab>
         ))}
       </Bar>
-      {preview(palette)}
+      <View style={{ borderWidth: 1, borderColor: c.border, borderRadius: 5, overflow: "hidden" }}>
+        {example.map((pair, i) => (
+          <CodeRow key={i} pair={pair} colors={palette} split />
+        ))}
+      </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, paddingVertical: 5 }}>
         {keys.map((k) => (
           <Pressable

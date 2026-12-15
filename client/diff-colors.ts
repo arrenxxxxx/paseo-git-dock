@@ -26,13 +26,13 @@ export const defaults: Record<Mode, Palette> = {
     connector: "#A9CAEF",
   },
   dark: {
-    unchanged: "#1E1F22",
-    added: "#294436",
-    deleted: "#553437",
-    modified: "#294666",
-    inlineDeleted: "#85434B",
-    inlineAdded: "#376746",
-    connector: "#42658B",
+    unchanged: "#15171D",
+    added: "#18352E",
+    deleted: "#3B232D",
+    modified: "#22334C",
+    inlineDeleted: "#803B51",
+    inlineAdded: "#23604D",
+    connector: "#345078",
   },
 };
 export const diffColors = defineSettings({

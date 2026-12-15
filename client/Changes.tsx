@@ -75,9 +75,19 @@ export function CommitBox({
     );
   }
   return (
-    <View style={{ borderTopWidth: 1, borderColor: c.border, paddingTop: 3, paddingBottom: 6 }}>
+    <View
+      style={{
+        margin: 8,
+        borderWidth: 1,
+        borderColor: c.border,
+        borderRadius: 13,
+        backgroundColor: c.surface1,
+        overflow: "hidden",
+        paddingBottom: 4,
+      }}
+    >
       <Strip>
-        <Btn color={c.link} icon="ListChecks" on={toggle}>
+        <Btn color={c.statusSuccess} icon="ListChecks" on={toggle}>
           {manual ? t("selectFiles") : t("stagingArea")} · {paths.length}
         </Btn>
         {manual && (
@@ -172,10 +182,16 @@ export function CommitBox({
           paddingVertical: 5,
         }}
       >
-        <Btn active disabled={disabled || (manual && !paths.length && !!r.index)} on={() => commit(false)}>
+        <Btn
+          primary
+          icon="GitCommitHorizontal"
+          disabled={disabled || (manual && !paths.length && !!r.index)}
+          on={() => commit(false)}
+        >
           {amend ? t("amendCommit") : t("commit")} ({paths.length})
         </Btn>
         <Btn
+          icon="ArrowUpRight"
           disabled={disabled || !r.tracking || (manual && !paths.length && !!r.index)}
           on={() => commit(true)}
         >

@@ -6,13 +6,13 @@ import { FlatList } from "@getpaseo/plugin/client/ui";
 import { Bar, Btn, Label, Field, Note, useColors, fill } from "./ui";
 import { logGraph } from "./log-graph";
 
-const rowHeight = 26;
+const rowHeight = 32;
 const half = rowHeight / 2;
 type GraphRow = ReturnType<typeof logGraph>["rows"][number];
 
 function Graph({ row, columns }: { row: GraphRow; columns: number }) {
   const c = useColors();
-  const colors = [c.link, c.statusSuccess, c.statusWarning, c.foregroundMuted, c.statusDanger];
+  const colors = [c.link, c.statusSuccess, c.violet, c.statusWarning, c.statusDanger];
   const pitch = Math.min(18, 160 / Math.max(1, columns - 1));
   const x = (column: number) => 7 + column * pitch;
   return (
@@ -51,12 +51,14 @@ function Graph({ row, columns }: { row: GraphRow; columns: number }) {
       <View
         style={{
           position: "absolute",
-          left: x(row.column) - 4,
-          top: half - 4,
-          width: 8,
-          height: 8,
-          borderRadius: 4,
-          backgroundColor: colors[row.color % colors.length],
+          left: x(row.column) - 5,
+          top: half - 5,
+          width: 10,
+          height: 10,
+          borderRadius: 5,
+          borderWidth: 2,
+          borderColor: colors[row.color % colors.length],
+          backgroundColor: c.surface0,
         }}
       />
     </View>
@@ -85,7 +87,7 @@ export function Log({
   const { rows, columns } = useMemo(() => logGraph(raw, filter), [raw, filter]);
   return (
     <View style={fill}>
-      <Field value={filter} set={set} hint={t("searchLoadedCommitsAuthorsBranches")} />
+      <Field search value={filter} set={set} hint={t("searchLoadedCommitsAuthorsBranches")} />
       <FlatList
         data={rows}
         keyExtractor={(row) => row.id}
@@ -105,24 +107,26 @@ export function Log({
                 : {})}
               accessibilityState={{ selected: id === hash }}
               onPress={() => select(id)}
-              style={{
+              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
                 flexDirection: "row",
                 gap: 8,
                 alignItems: "center",
                 paddingHorizontal: 8,
                 height: rowHeight,
-                backgroundColor: id === hash ? c.selected : undefined,
-              }}
+                marginHorizontal: 6,
+                borderRadius: 8,
+                backgroundColor: id === hash ? c.selected : pressed || hovered ? c.surface2 : undefined,
+              })}
             >
               <Graph row={item} columns={columns} />
-              <Label grow>
+              <Label grow bold={id === hash}>
                 {refs && <Label color={c.statusSuccess}>{refs} </Label>}
                 {subject}
               </Label>
               <Label color={c.foregroundMuted}>
                 {author.slice(0, 14)} {date}
               </Label>
-              <Label code color={c.link}>
+              <Label code color={c.violet}>
                 {id.slice(0, 8)}
               </Label>
             </Pressable>

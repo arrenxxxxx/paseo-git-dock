@@ -2,7 +2,7 @@
   "name": "paseo-git-dock",
   "description": "Manage multiple Git repositories in Paseo, stage changes by line, browse commit history and compare branches.",
   "keywords": ["paseo", "paseo-plugin", "git", "diff", "worktree"],
-  "version": "0.1.0",
+  "version": "0.2.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

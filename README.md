@@ -2,9 +2,9 @@
 
 **简体中文** · [English](README.en.md) · [MIT](LICENSE)
 
-在 Paseo 里切换仓库、逐块暂存、提交和比较分支。工作区和 Explorer 都能打开 Git Dock。
+在 Paseo 工作区或 Explorer 里审查代码、暂存改动、提交和比较分支。一个工作区里有多个 Git 仓库时，点左上角的仓库名就能切换。
 
-![Git Dock 中文界面，左侧是暂存区、文件树和提交框，右侧是双栏差异](assets/workspace-zh.jpg)
+![Git Dock 0.2.0 深色界面，左侧按暂存状态分组，右侧并排显示 search.ts 的 8 行新增和 4 行删除](assets/workspace-zh.jpg)
 
 ## 安装
 
@@ -17,6 +17,14 @@ paseo plugin add npm:paseo-git-dock
 [npm 正式版](https://www.npmjs.com/package/paseo-git-dock)和 GitHub 开发版任选其一。开发版安装命令为 `paseo plugin add git:arrenxxxxx/paseo-git-dock`。
 
 按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Dock**。可直接打开仓库，也可以打开多个仓库的上一级目录。
+
+## 看懂工作区
+
+上图用示例仓库 `atlas-web` 展示 0.2.0 的 Aurora 界面。
+
+- **分支旁的 `↑ 2 ↓ 0`** 表示当前分支比上游多 2 个提交，没有落后的提交。悬停或点按数字可查看上游分支名。计数来自本地 Git 记录，想获取远程最新状态时点 **Fetch**。
+- **变更 8** 表示有 8 个文件发生变化。左侧按已暂存、未暂存分组。同一文件如果只暂存了部分修改，会在两组中分别出现。
+- **文件名旁的 `+8 −4`** 表示当前差异新增 8 行、删除 4 行。宽屏可切换 **统一视图** 和 **并排视图**。在并排视图中开启 **忽略空白**，计数会随显示的差异更新。
 
 ## 看差异，选要保留的改动
 
@@ -40,7 +48,7 @@ paseo plugin add npm:paseo-git-dock
 
 ## 差异配色
 
-打开 **差异配色**，可跟随 Paseo、固定浅色或深色。点色块或输入 `#RRGGBB`，预览后保存到当前设备。
+在 Git Dock 主面板顶部打开 **更多 → 差异配色**。可以跟随 Paseo 主题，也可以固定为浅色或深色。选中色块或输入 `#RRGGBB` 后，先看预览，再点 **保存**。同一设备上的主面板和独立 Diff 标签共用这套设置。
 
 ![浅色与深色预设的删除、修改、行内强调和新增示例](docs/images/colors-zh.svg)
 
