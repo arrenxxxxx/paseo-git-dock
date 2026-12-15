@@ -316,3 +316,76 @@ test("all Paseo locales use the same complete translation keys", () => {
     assert(Object.values(dict).every((v) => typeof v === "string" && v.trim().length > 0));
   }
 });
+
+test("block arrows sit on one continuous band for consecutive added or removed lines", async () => {
+  const { panels } = fixture("index 1234567..abcdef0 100644\n@@ -1,3 +1,4 @@\n-a\n-b\n same\n+c\n+d\n+e\n");
+  const client = new QueryClient();
+  let ui: any;
+  try {
+    await act(async () => {
+      ui = create(h(QueryClientProvider, { client }, h(panels["file-diff"].Component, {
+        params: { side: "working", repo: "alpha", path: "src/partial.ts" },
+        workspaceId: "w",
+        theme: { colors: { surface0: "#1E1F22", surface1: "#FFFFFF", foregroundMuted: "#333333" } },
+        layout: { compact: false },
+        tab: { setTitle() {} },
+      })));
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const bands = ui.root.findAllByType("View").filter((v: any) => v.props.style?.width === 40);
+    assert.deepEqual(bands.map((v: any) => v.props.style.backgroundColor),
+      ["#553437", "#553437", "#1E1F22", "#294436", "#294436", "#294436"]);
+    assert.deepEqual(bands.map((v: any) => v.findAllByType("Pressable").length), [2, 0, 0, 2, 0, 0]);
+    const arrow = bands[3].findAllByType("Pressable")[0];
+    assert.equal(arrow.props.style({}).backgroundColor, "transparent");
+    assert.equal(arrow.props.style({}).height, 20);
+    assert.notEqual(arrow.props.style({ hovered: true }).backgroundColor, "transparent");
+  } finally {
+    await act(async () => ui?.unmount());
+    client.clear();
+  }
+});
+
+test("block arrows in independent tabs respect the writable side and allow immediate undo", async () => {
+  const { panels, calls } = fixture();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const render = (side: string) => h(QueryClientProvider, { client }, h(panels["file-diff"].Component, {
+    params: { side, repo: "alpha", path: "src/partial.ts", to: topic },
+    workspaceId: "w",
+    theme: { colors: { foreground: "#111111", surface0: "#FFFFFF" } },
+    layout: { compact: side === "working" },
+    tab: { setTitle() {} },
+  }));
+  let ui: any;
+  const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const arrows = () => ui.root.findAllByType("Pressable")
+    .filter((x: any) => x.props.accessibilityLabel?.includes("此块"));
+  const last = () => calls.filter(([name]) => name === "desk.run").at(-1)?.[1].op;
+  try {
+    for (const [side, names] of Object.entries({
+      working: ["暂存此块", "覆盖工作区此块"], staged: ["取消暂存此块"], local: ["覆盖工作区此块"],
+      commit: [], stash: [], tips: [], fork: [],
+    })) {
+      await act(async () => { if (ui) ui.update(render(side)); else ui = create(render(side)); });
+      await tick();
+      assert.deepEqual(arrows().map((x: any) => x.props.accessibilityLabel), names);
+      assert.equal(ui.root.findAllByType("TextInput").length, 0);
+      assert(!ui.root.findAllByType("Text").some((x: any) => x.props.selectable && x.props.onPress));
+      if (!names.length) continue;
+      await act(async () => arrows()[0].props.onPress());
+      await tick();
+      assert.deepEqual(last().lines, [2, 3]);
+      assert.equal(last().mode, side === "working" ? "stage" : side === "staged" ? "unstage" : "rollback");
+      assert.equal(last().base, side === "local" ? topic : undefined);
+      assert.equal(ui.root.findAllByType("Modal").length, 0);
+      const undo = ui.root.findAllByType("Pressable").find((btn: any) =>
+        btn.findAllByType("Icon").some((icon: any) => icon.props.name === "Undo2"));
+      await act(async () => undo.props.onPress());
+      await tick();
+      assert.deepEqual(last(), { kind: "undoBlock", token: "ok" });
+    }
+  } finally {
+    await act(async () => ui?.unmount());
+    client.clear();
+  }
+});
