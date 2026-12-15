@@ -63,7 +63,7 @@ The interface follows Paseo’s language setting for Simplified Chinese, English
 <details>
 <summary>Limits and local development</summary>
 
-- Discovery covers the workspace root and immediate child directories. Each repository is independent. Git uses the host’s credentials, SSH agent, signing setup, filters and hooks. No telemetry or automatic fetch.
+- Set **Scan depth** in the toolbar per workspace. 0 checks only the root. The default of 1 includes direct children. Discovery stops descending at any `.git` file or directory. Each repository is independent. Git uses the host’s credentials, SSH agent, signing setup, filters and hooks. No telemetry or automatic fetch.
 - Arrows work on changes to tracked text files. Undo history is session-only and clears on reload. Undo all checks the affected targets first and stops if their content changed externally. Refresh after external edits.
 - Renames appear as deletions and additions. Conflict editing supports regular text files up to 4 MB. Interactive rebase supports linear ranges within the last 500 commits. Coordinate with collaborators before rewriting published history.
 - Commands time out after 120 seconds with an 8 MiB limit per output stream. Check the console if a multi-step operation fails.
