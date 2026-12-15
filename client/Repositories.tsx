@@ -15,7 +15,7 @@ export function useRepositories(workspaceId: string, enabled = true) {
     settings.status === "ready" ? (settings.values.depths[workspaceId] ?? defaultDepth) : defaultDepth;
   const read = useRpc(scan);
   const list = useQuery({
-    queryKey: ["git-desk", workspaceId, depth],
+    queryKey: ["git-dock", workspaceId, depth],
     queryFn: () => read({ workspaceId }),
     enabled: enabled && settings.status !== "loading",
     placeholderData: (previous, query) => (query?.queryKey[1] === workspaceId ? previous : undefined),

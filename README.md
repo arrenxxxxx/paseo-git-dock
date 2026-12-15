@@ -1,20 +1,20 @@
-# Git Desk for Paseo
+# Git Dock for Paseo
 
 **简体中文** · [English](README.en.md) · [MIT](LICENSE)
 
-在 Paseo 里切换仓库、逐块暂存、提交和比较分支。工作区和 Explorer 都能打开 Git Desk。
+在 Paseo 里切换仓库、逐块暂存、提交和比较分支。工作区和 Explorer 都能打开 Git Dock。
 
-![Git Desk 界面示意图，左侧是暂存区、文件树和提交框，右侧是双栏差异和顶部撤销按钮](docs/images/workspace-zh.svg)
+![Git Dock 界面示意图，左侧是暂存区、文件树和提交框，右侧是双栏差异和顶部撤销按钮](docs/images/workspace-zh.svg)
 
 ## 安装
 
 需要 Paseo 0.21.3 或更高版本，运行 Paseo 服务的主机需能执行 Git。插件与宿主权限相同，请只在可信工作区使用。
 
 ```sh
-paseo plugin add git:arrenxxxxx/paseo-git-desk
+paseo plugin add git:arrenxxxxx/paseo-git-dock
 ```
 
-按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Desk**。可直接打开仓库，也可以打开多个仓库的上一级目录。
+按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Dock**。可直接打开仓库，也可以打开多个仓库的上一级目录。
 
 ## 看差异，选要保留的改动
 
@@ -75,7 +75,7 @@ npm ci --ignore-scripts
 npm run typecheck
 npm test
 paseo plugin install "$PWD"
-paseo plugin reload git-desk
+paseo plugin reload git-dock
 ```
 
 </details>

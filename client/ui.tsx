@@ -1,5 +1,5 @@
 import { useLabels } from "./i18n";
-import type { useDeskTheme } from "./theme";
+import type { useDockTheme } from "./theme";
 import { createContext, useContext, type ReactNode } from "react";
 import {
   type GestureResponderEvent,
@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { ScrollView, Icon } from "@getpaseo/plugin/client/ui";
-export const Theme = createContext<ReturnType<typeof useDeskTheme>>(null!);
+export const Theme = createContext<ReturnType<typeof useDockTheme>>(null!);
 export const useColors = () => useContext(Theme).colors;
 export const fill = { flex: 1, minHeight: 0, minWidth: 0 };
 export const sans =

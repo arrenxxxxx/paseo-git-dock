@@ -1,4 +1,4 @@
-import { useDeskTheme } from "./theme";
+import { useDockTheme } from "./theme";
 import { useLabels } from "./i18n";
 import { useRpc, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ export function DiffTab({
   layout,
 }: PluginWorkspacePanelProps<Params>) {
   const { t } = useLabels();
-  const theme = useDeskTheme(host);
+  const theme = useDockTheme(host);
 
   const { repo, path, side, from, to } = params;
   const read = useRpc(patch);
@@ -68,7 +68,7 @@ export function DiffTab({
         ? { mode: "compare", left: from!, right: to!, fork: side === "fork" }
         : undefined;
   const result = useQuery({
-    queryKey: ["git-desk-tab", workspaceId, params, revision, depth],
+    queryKey: ["git-dock-tab", workspaceId, params, revision, depth],
     queryFn: () => read({ workspaceId, repo, path, staged: side === "staged", range }),
     retry: false,
   });

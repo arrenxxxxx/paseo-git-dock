@@ -14,7 +14,7 @@ export const messages = defineTranslations({
 export function useLabels() {
   const { t, locale } = useTranslation(messages);
   const feedback = (s: string) =>
-    s.replace(/\[git-desk:([A-Za-z]+)\]/g, (source, key) =>
+    s.replace(/\[git-dock:([A-Za-z]+)\]/g, (source, key) =>
       Object.hasOwn(en, key) ? t(key as keyof typeof en) : source,
     );
   return { t, locale, feedback };

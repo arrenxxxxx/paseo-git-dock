@@ -9,7 +9,7 @@ import { realpath, readFile, writeFile, lstat } from "node:fs/promises";
 const busy = new Set<string>();
 export async function apply(dir: string, input: RpcInput<typeof run>, root = dirname(dir)) {
   const key = (await git(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")).trimEnd();
-  if (busy.has(key)) throw Error("[git-desk:busy]");
+  if (busy.has(key)) throw Error("[git-dock:busy]");
   busy.add(key);
   try {
     return await perform(dir, input, await realpath(root));
@@ -30,7 +30,7 @@ async function push(dir: string, current: string, op: Extract<Operation, { kind:
     remote.startsWith("-") ||
     (current === "(detached)" && !op.hash)
   )
-    throw Error("[git-desk:selectPushTarget]");
+    throw Error("[git-dock:selectPushTarget]");
   await git(dir, "check-ref-format", dest);
   return git(
     dir,
@@ -46,22 +46,22 @@ async function push(dir: string, current: string, op: Extract<Operation, { kind:
 
 async function perform(dir: string, input: RpcInput<typeof run>, root: string): Promise<string> {
   const s = await status(dir, input.repo);
-  if (s.head !== input.head || s.current !== input.current) throw Error("[git-desk:stale]");
+  if (s.head !== input.head || s.current !== input.current) throw Error("[git-dock:stale]");
   const { op } = input;
   const paths = "paths" in op ? op.paths : op.kind === "commit" ? op.only : undefined;
   if (paths && op.kind !== "restorePaths" && paths.some((p) => !s.files.some((f) => f.path === p)))
-    throw Error("[git-desk:stale]");
+    throw Error("[git-dock:stale]");
   const local = (ref: string) => {
     if (!ref.startsWith("refs/heads/") || ref.slice(11).startsWith("-")) throw Error("Select a local branch");
     return ref.slice(11);
   };
   if ("ref" in op && op.ref && !(await branches(dir)).some((b) => b.ref === op.ref))
-    throw Error("[git-desk:stale]");
+    throw Error("[git-dock:stale]");
   const clean = () => {
-    if (s.operation || s.files.length) throw Error("[git-desk:finishTheOperationAndCommit]");
+    if (s.operation || s.files.length) throw Error("[git-dock:finishTheOperationAndCommit]");
   };
   const checkIndex = (index: string) => {
-    if (s.index !== index) throw Error("[git-desk:stale]");
+    if (s.index !== index) throw Error("[git-dock:stale]");
   };
   const g = (...args: string[]) => git(dir, ...args);
   switch (op.kind) {
@@ -69,17 +69,17 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
       const path = await excludePath(dir);
       const stat = await lstat(path).catch(() => null);
       if (stat && (!stat.isFile() || stat.nlink !== 1 || (await realpath(path)) !== path))
-        throw Error("[git-desk:ignoreFileMustBeRegular]");
-      if ((stat ? await readFile(path, "utf8") : "") !== op.previous) throw Error("[git-desk:stale]");
+        throw Error("[git-dock:ignoreFileMustBeRegular]");
+      if ((stat ? await readFile(path, "utf8") : "") !== op.previous) throw Error("[git-dock:stale]");
       await writeFile(path, op.text);
-      return "[git-desk:updated]";
+      return "[git-dock:updated]";
     }
     case "split": {
       clean();
       const files = await changes(dir, { mode: "commit", hash: s.head });
       const parents = (await g("show", "-s", "--format=%P", "HEAD")).trim();
       if (!parents || parents.includes(" ") || files.length < 2 || !files.some((f) => f.path === op.path))
-        throw Error("[git-desk:singleFile]");
+        throw Error("[git-dock:singleFile]");
       await g(
         "restore",
         "--source=" + parents,
@@ -100,7 +100,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
         (await g("rev-parse", "--symbolic-full-name", "@{upstream}")).trim() !== op.ref ||
         (await g("rev-parse", op.ref)).trim() !== op.hash
       )
-        throw Error("[git-desk:stale]");
+        throw Error("[git-dock:stale]");
       const base = (await g("merge-base", "--fork-point", op.ref, "HEAD")).trim();
       return g("rebase", "--onto", op.hash, base);
     }
@@ -119,17 +119,17 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
         (await g("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", op.path)) !==
         op.path + "\0"
       )
-        throw Error("[git-desk:fileChanged]");
+        throw Error("[git-dock:fileChanged]");
       return g("add", "-f", "--", op.path);
     case "restore":
       if (
         !s.files.some((f) => f.path === op.path && canRestore(f)) ||
         digest(await diff(dir, op.path, false)) !== op.version
       )
-        throw Error("[git-desk:stale]");
+        throw Error("[git-dock:stale]");
       return g("restore", "--worktree", "--", op.path);
     case "restorePaths":
-      if ((await restoreVersion(dir, op.paths, s)) !== op.version) throw Error("[git-desk:stale]");
+      if ((await restoreVersion(dir, op.paths, s)) !== op.version) throw Error("[git-dock:stale]");
       return g("restore", "--worktree", "--", ...op.paths);
     case "lines":
       return lines(dir, op, s);
@@ -144,16 +144,16 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
         s.files.some((f) => f.path === op.path) ||
         (await g("ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", op.path))
       )
-        throw Error("[git-desk:stashLocalChangesFirst]");
+        throw Error("[git-dock:stashLocalChangesFirst]");
       if (!(await g("ls-tree", "-z", op.hash, "--", op.path)).startsWith("100"))
-        throw Error("[git-desk:selectARegularFile]");
+        throw Error("[git-dock:selectARegularFile]");
       return g("restore", "--source=" + op.hash, "--worktree", "--", op.path);
     case "applyPatch":
       return applyPatch(dir, op.text, op.reverse);
     case "commit": {
       checkIndex(op.index);
-      if (s.operation) throw Error("[git-desk:useContinue]");
-      if (!op.amend && !op.only && !s.index) throw Error("[git-desk:nothingStaged]");
+      if (s.operation) throw Error("[git-dock:useContinue]");
+      if (!op.amend && !op.only && !s.index) throw Error("[git-dock:nothingStaged]");
       if (op.only) {
         const untracked = op.only.filter((p) => s.files.some((f) => f.path === p && f.status === "??"));
         if (untracked.length) await g("add", "-N", "--", ...untracked);
@@ -173,7 +173,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
       try {
         return result + "\n" + (await push(dir, s.current, { kind: "push" }));
       } catch (e) {
-        throw Error("[git-desk:committedPushFailed]" + String(e));
+        throw Error("[git-dock:committedPushFailed]" + String(e));
       }
     }
     case "fixup":
@@ -200,7 +200,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
     case "cleanup": {
       const merged = (await g("branch", "--format=%(refname)", "--merged", "HEAD")).split("\n");
       if (op.refs.some((ref) => !merged.includes(ref) || local(ref) === s.current))
-        throw Error("[git-desk:branchChanged]");
+        throw Error("[git-dock:branchChanged]");
       return g("branch", "-d", "--", ...op.refs.map(local));
     }
     case "upstream":
@@ -209,7 +209,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
     case "skip":
     case "abort":
       if (!s.operation || s.operation !== op.operation || (op.kind === "skip" && s.operation === "merge"))
-        throw Error("[git-desk:stale]");
+        throw Error("[git-dock:stale]");
       return g(s.operation, "--" + op.kind);
     case "rebase":
       if (!op.autoStash) clean();
@@ -247,7 +247,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
       );
     case "tagDelete":
     case "tagPush":
-      if (!op.ref.startsWith("refs/tags/")) throw Error("[git-desk:selectATag]");
+      if (!op.ref.startsWith("refs/tags/")) throw Error("[git-dock:selectATag]");
       if (op.remote) return g("push", "--", op.remote, (op.kind === "tagDelete" ? ":" : "") + op.ref);
       return g("tag", "-d", "--", op.ref.slice(10));
     case "stash": {
@@ -268,11 +268,11 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
     case "clear": {
       const list = (await references(dir)).stashes.map((x) => x.hash);
       if (op.kind === "clear") {
-        if (JSON.stringify(list) !== JSON.stringify(op.hashes)) throw Error("[git-desk:stashListChanged]");
+        if (JSON.stringify(list) !== JSON.stringify(op.hashes)) throw Error("[git-dock:stashListChanged]");
         return g("stash", "clear");
       }
       const i = list.indexOf(op.hash);
-      if (i < 0) throw Error("[git-desk:stale]");
+      if (i < 0) throw Error("[git-dock:stale]");
       const ref = "stash@{" + i + "}";
       if (op.kind === "unstashAs") return g("stash", "branch", op.name, ref);
       if (op.kind === "drop") return g("stash", "drop", ref);
@@ -319,7 +319,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
       const tree = (await worktrees(dir, root)).find(
         (t) => t.removable && t.path === join(root, op.folder) && t.hash === op.hash,
       );
-      if (!tree || (await realpath(tree.path)) !== tree.path) throw Error("[git-desk:cannotRemoveWorktree]");
+      if (!tree || (await realpath(tree.path)) !== tree.path) throw Error("[git-dock:cannotRemoveWorktree]");
       return g("worktree", "remove", "--", tree.path);
     }
   }

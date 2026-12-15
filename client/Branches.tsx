@@ -5,7 +5,7 @@ import { Platform, Pressable, View } from "react-native";
 import { FlatList, Icon, copyText } from "@getpaseo/plugin/client/ui";
 import type { Branch, Operation } from "../shared/api";
 import { Dialog, Btn, Bar, Field, Label, Check, MenuRow, Note, fill, useColors, Strip } from "./ui";
-import { type DeskActions, type Popup, type Choice, short } from "./actions";
+import { type DockActions, type Popup, type Choice, short } from "./actions";
 
 const sections = [
   ["refs/heads/", "localBranches"],
@@ -18,19 +18,19 @@ type RefRow = { key: string; label: string; depth: number } & (
 );
 
 export function BranchList({
-  desk,
+  dock,
   target,
   side = false,
   close,
 }: {
-  desk: DeskActions;
+  dock: DockActions;
   target: "left" | "right" | "branch" | "log";
   side?: boolean;
   close?: () => void;
 }) {
   const { t, locale } = useLabels();
 
-  const { repo, refs, pick, show } = desk;
+  const { repo, refs, pick, show } = dock;
   const [search, set] = useState(""),
     [collapsed, fold] = useState<string[]>([]),
     [group, toggle] = useState(false),
@@ -39,7 +39,7 @@ export function BranchList({
   const c = useColors();
   const query = search.trim().toLowerCase();
   const matches = (refs?.branches ?? []).filter(
-    (b) => (!stars || desk.favorites.includes(b.ref)) && (b.ref + " " + b.hash).toLowerCase().includes(query),
+    (b) => (!stars || dock.favorites.includes(b.ref)) && (b.ref + " " + b.hash).toLowerCase().includes(query),
   );
   const rows: RefRow[] = [];
   // Keep collapse keys independent of translated labels and of other ref namespaces.
@@ -98,7 +98,7 @@ export function BranchList({
             {t("newBranch")}
           </Btn>
         )}
-        {target === "log" && <Btn active={!desk.logTip} on={() => desk.history()}>{t("allBranches")}</Btn>}
+        {target === "log" && <Btn active={!dock.logTip} on={() => dock.history()}>{t("allBranches")}</Btn>}
         <Btn icon="FolderTree" on={() => toggle(!group)} active={group}>
           {t("byPrefix")}
         </Btn>
@@ -109,7 +109,7 @@ export function BranchList({
           {t("recent")}
         </Btn>
         {target === "branch" && (
-          <Btn icon="Download" on={() => desk.run("Fetch", { kind: "fetch" })}>
+          <Btn icon="Download" on={() => dock.run("Fetch", { kind: "fetch" })}>
             {locale === "zh-CN" ? "Fetch" : t("fetch")}
           </Btn>
         )}
@@ -157,7 +157,7 @@ export function BranchList({
           }
           const x = row.branch;
           const checkedOut = x.ref === "refs/heads/" + repo.current;
-          const active = target === "log" ? x.ref === desk.logTip?.ref : checkedOut;
+          const active = target === "log" ? x.ref === dock.logTip?.ref : checkedOut;
           return (
             <View
               style={{
@@ -180,8 +180,8 @@ export function BranchList({
                 />
               </View>
               {!side && (
-                <Btn active={desk.favorites.includes(x.ref)} on={() => desk.favorite(x.ref)}>
-                  {desk.favorites.includes(x.ref) ? "★" : "☆"}
+                <Btn active={dock.favorites.includes(x.ref)} on={() => dock.favorite(x.ref)}>
+                  {dock.favorites.includes(x.ref) ? "★" : "☆"}
                 </Btn>
               )}
               {side && (
@@ -196,15 +196,15 @@ export function BranchList({
 }
 
 export function BranchDialog({
-  desk,
+  dock,
   p,
 }: {
-  desk: DeskActions;
+  dock: DockActions;
   p: Extract<Popup, { kind: "branch" | "new" | "refs" }>;
 }) {
   const { t } = useLabels();
 
-  const { repo: r, refs, show, run, plan } = desk;
+  const { repo: r, refs, show, run, plan } = dock;
   const close = () => show();
   const b = p.kind === "branch" ? p.branch : undefined;
   const [name, set] = useState(""),
@@ -232,7 +232,7 @@ export function BranchDialog({
         }
         close={close}
       >
-        <BranchList desk={desk} target={p.target} close={close} />
+        <BranchList dock={dock} target={p.target} close={close} />
         {p.target === "branch" && (
           <Bar wrap>
             <Btn on={() => show({ kind: "remotes" })}>{t("manageRemotes")}</Btn>
@@ -365,19 +365,19 @@ export function BranchDialog({
         />
       )}
       <MenuRow title={t("newBranchOrTagFrom") + "…"} icon="Plus" on={() => show({ kind: "new", from: b })} />
-      <MenuRow title={t("showLog")} icon="History" on={() => desk.history(b)} />
+      <MenuRow title={t("showLog")} icon="History" on={() => dock.history(b)} />
       {!current && (
         <MenuRow
           title={t("compareWithCurrentBranch")}
           detail={r.current}
           icon="GitCompare"
-          on={() => desk.compare(here, b)}
+          on={() => dock.compare(here, b)}
         />
       )}
       <MenuRow
         title={t("compareWithLocalWorktree")}
         icon="Files"
-        on={() => desk.compare(b, undefined, true)}
+        on={() => dock.compare(b, undefined, true)}
       />
       <MenuRow
         title={t("copyName")}

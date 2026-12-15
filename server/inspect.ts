@@ -5,7 +5,7 @@ import { canRestore, type Inspection, type Repo } from "../shared/api";
 import { git, plain, diffArgs, digest, status } from "./git";
 
 export async function temporary<T>(use: (path: string) => Promise<T>) {
-  const temp = await mkdtemp(join(tmpdir(), "git-desk-"));
+  const temp = await mkdtemp(join(tmpdir(), "git-dock-"));
   try {
     return await use(join(temp, "data"));
   } finally {
@@ -15,14 +15,14 @@ export async function temporary<T>(use: (path: string) => Promise<T>) {
 
 export async function vacant(root: string, folder: string) {
   const path = join(await realpath(root), folder);
-  if (await lstat(path).catch(() => null)) throw Error("[git-desk:folderExistsChooseAnother]");
+  if (await lstat(path).catch(() => null)) throw Error("[git-dock:folderExistsChooseAnother]");
   return path;
 }
 export async function create(root: string, q: { folder?: string; url?: string }) {
-  if (q.url && !q.folder) throw Error("[git-desk:cloneNeedsANewFolder]");
+  if (q.url && !q.folder) throw Error("[git-dock:cloneNeedsANewFolder]");
   const path = q.folder ? await vacant(root, q.folder) : await realpath(root);
   if (!q.folder && (await lstat(join(path, ".git")).catch(() => null)))
-    throw Error("[git-desk:alreadyInitialized]");
+    throw Error("[git-dock:alreadyInitialized]");
   return q.url ? git(root, "clone", "--", q.url, path) : git(root, "init", "--", path);
 }
 
@@ -53,7 +53,7 @@ export async function sequence(dir: string, start: string) {
     });
   const index = rows.findIndex((r) => r.hash === start);
   if (index < 0 || index >= 500 || rows.slice(0, index + 1).some((r) => r.parents.includes(" ")))
-    throw Error("[git-desk:selectALinearRangeWithin]");
+    throw Error("[git-dock:selectALinearRangeWithin]");
   return rows.slice(0, index + 1).reverse();
 }
 
@@ -62,7 +62,7 @@ export async function workingFile(dir: string, path: string) {
   const stat = await lstat(file).catch(() => null);
   if (!stat) return null;
   if (!stat.isFile() || stat.nlink !== 1 || (await realpath(file)) !== file || stat.size > 4000000)
-    throw Error("[git-desk:regularFilesUpToMb]");
+    throw Error("[git-dock:regularFilesUpToMb]");
   return readFile(file, "utf8");
 }
 export async function versions(dir: string, path: string) {
@@ -103,7 +103,7 @@ export async function restoreVersion(dir: string, paths: string[], repo: Repo) {
   const modified: string[] = [];
   for (const path of paths) {
     const entry = files.get(path);
-    if (!entry || !canRestore(entry)) throw Error("[git-desk:stale]");
+    if (!entry || !canRestore(entry)) throw Error("[git-dock:stale]");
     const file = join(dir, path);
     const stat = await lstat(file).catch((e) => {
       if (e.code !== "ENOENT") throw e;
@@ -111,9 +111,9 @@ export async function restoreVersion(dir: string, paths: string[], repo: Repo) {
     });
     if (entry.status[1] === "D") {
       // A new untracked directory can occupy the name of a deleted file.
-      if (stat) throw Error("[git-desk:stale]");
+      if (stat) throw Error("[git-dock:stale]");
     } else {
-      if (!stat?.isFile() || (await realpath(file)) !== file) throw Error("[git-desk:stale]");
+      if (!stat?.isFile() || (await realpath(file)) !== file) throw Error("[git-dock:stale]");
       modified.push(path);
     }
   }
@@ -164,6 +164,6 @@ export async function inspect(dir: string, q: Inspection): Promise<string> {
       );
     case "checkPatch":
       await applyPatch(dir, q.text, q.reverse, true);
-      return "[git-desk:patchCheckPassed]";
+      return "[git-dock:patchCheckPassed]";
   }
 }

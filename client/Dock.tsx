@@ -20,7 +20,7 @@ import { BranchList, BranchDialog } from "./Branches";
 import { CommitBox, StashForm, StashList } from "./Changes";
 import { Init, Sync, Manage } from "./Sync";
 import { Split, CommitMenu, Reader, Rewrite, PatchForm } from "./Revision";
-import { short, type Choice, type DeskActions, type Popup } from "./actions";
+import { short, type Choice, type DockActions, type Popup } from "./actions";
 import {
   Dialog,
   MenuRow,
@@ -44,12 +44,12 @@ import { Diff } from "./Diff";
 import { useBlockActions } from "./BlockActions";
 import { Log } from "./Log";
 import { LogSplit } from "./LogSplit";
-import { useDeskTheme } from "./theme";
+import { useDockTheme } from "./theme";
 
 const toolbarHeight = 48;
 const tabSchema = z.object({ repo: z.string() });
-export function Desk({ workspaceId, theme: host, tab, layout }: PluginWorkspacePanelProps) {
-  const theme = useDeskTheme(host);
+export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspacePanelProps) {
+  const theme = useDockTheme(host);
   const c = theme.colors;
   const { t, locale } = useLabels();
 
@@ -101,7 +101,7 @@ export function Desk({ workspaceId, theme: host, tab, layout }: PluginWorkspaceP
           >
             <Icon name="GitBranch" color={c.statusSuccess} size={20} />
             <Label bold title>
-              Git Desk
+              Git Dock
             </Label>
           </View>
         )}
@@ -319,7 +319,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     scope = { workspaceId, repo: r.repo };
   const panels = useWorkspaceLayout(workspaceId);
   const branchButton = useRef<View>(null);
-  const key = ["git-desk-data", workspaceId, r.repo, revision, r.head];
+  const key = ["git-dock-data", workspaceId, r.repo, revision, r.head];
   const [favorites, setFavorites] = useState<string[]>([]);
   const [message, write] = useState<string>(),
     [amend, setAmend] = useState(false);
@@ -499,7 +499,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       }
     } catch (e) {
       output = feedback(String(e));
-      if (String(e).includes("[git-desk:committedPushFailed]")) {
+      if (String(e).includes("[git-dock:committedPushFailed]")) {
         write(undefined);
         setAmend(false);
         check([]);
@@ -552,7 +552,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     setPath("");
     show(undefined);
   }
-  const d: DeskActions = {
+  const d: DockActions = {
     logTip: tip,
     favorites,
     favorite: (ref) =>
@@ -878,7 +878,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         )}
       </Strip>
       <View style={{ ...fill, flexDirection: "row" }}>
-        {wide && sidebar && <BranchList desk={d} target="log" side />}
+        {wide && sidebar && <BranchList dock={d} target="log" side />}
         <Log
           raw={log.data ?? ""}
           hash={commit}
@@ -905,7 +905,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       </MenuButton>
     </>
   );
-  const shortcuts = useActionScope("desk", { active: !popup && !confirm && !draft && !busy });
+  const shortcuts = useActionScope("dock", { active: !popup && !confirm && !draft && !busy });
   const openBranches = () =>
     openAt(branchButton.current, (anchor) => show({ kind: "refs", target: "branch", anchor }));
   useActionHandler("branches", openBranches, { scope: shortcuts });
@@ -1016,14 +1016,14 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       case "refs":
       case "branch":
       case "new":
-        return <BranchDialog key={p.kind} desk={d} p={p} />;
+        return <BranchDialog key={p.kind} dock={d} p={p} />;
       case "push":
       case "pull":
       case "fetch":
-        return <Sync desk={d} p={p} />;
+        return <Sync dock={d} p={p} />;
       case "remotes":
       case "worktrees":
-        return <Manage desk={d} trees={p.kind === "worktrees"} />;
+        return <Manage dock={d} trees={p.kind === "worktrees"} />;
       case "stash":
         return <StashForm d={d} paths={p.paths} />;
       case "commit":
@@ -1315,7 +1315,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
                   {t("compareWithLocalWorktree")}
                 </Btn>
               )}
-              <BranchList desk={d} target="right" />
+              <BranchList dock={d} target="right" />
             </View>
           )}
         </>

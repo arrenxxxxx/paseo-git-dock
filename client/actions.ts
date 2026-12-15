@@ -23,7 +23,7 @@ export type Popup =
   | { kind: "tree"; hash: string }
   | { kind: "versions"; path: string }
   | { kind: "export"; range?: Range; staged?: boolean; path?: string };
-export type DeskActions = {
+export type DockActions = {
   logTip?: Choice;
   favorites: string[];
   favorite: (ref: string) => void;

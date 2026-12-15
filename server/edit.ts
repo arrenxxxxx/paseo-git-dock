@@ -9,22 +9,22 @@ export async function rewrite(dir: string, op: Extract<Operation, { kind: "rewri
   const rows = await sequence(dir, op.start);
   const ids = op.steps.map((s) => s.hash);
   if (ids.length !== rows.length || rows.some((r) => !ids.includes(r.hash)))
-    throw Error("[git-desk:commitRangeChanged]");
+    throw Error("[git-dock:commitRangeChanged]");
   const rewords = op.steps.filter((s) => s.action === "reword");
-  if (rewords.length > 1 || (rewords.length && !op.message)) throw Error("[git-desk:rewordOneCommitAtA]");
+  if (rewords.length > 1 || (rewords.length && !op.message)) throw Error("[git-dock:rewordOneCommitAtA]");
   const first = op.steps.find((s) => s.action !== "drop");
-  if (!first || ["squash", "fixup"].includes(first.action)) throw Error("[git-desk:keepAFirstCommitBefore]");
+  if (!first || ["squash", "fixup"].includes(first.action)) throw Error("[git-dock:keepAFirstCommitBefore]");
   return temporary(async (path) => {
     await writeFile(path, op.steps.map((s) => s.action + " " + s.hash + "\n").join(""));
     // Git adds the todo filename as the last argument. Only validated OIDs and actions enter the todo.
     const env: NodeJS.ProcessEnv = {
-      GIT_SEQUENCE_EDITOR: 'cp "$DESK_TODO"',
-      DESK_TODO: path,
+      GIT_SEQUENCE_EDITOR: 'cp "$DOCK_TODO"',
+      DOCK_TODO: path,
     };
     if (rewords.length) {
       await writeFile(path + ".msg", op.message + "\n");
-      env.GIT_EDITOR = 'cp "$DESK_TODO.msg"';
-      if (op.steps.some((s) => s.action === "squash")) throw Error("[git-desk:rewordAndSquashSeparately]");
+      env.GIT_EDITOR = 'cp "$DOCK_TODO.msg"';
+      if (op.steps.some((s) => s.action === "squash")) throw Error("[git-dock:rewordAndSquashSeparately]");
     }
     return gitEnv(
       dir,
@@ -47,14 +47,14 @@ export function selectLines(patch: string, lines: number[], reverse: boolean) {
     parts.some((l) => /^(new file|deleted file|old mode|new mode|Binary)/.test(l)) ||
     patch.includes("\uFFFD")
   )
-    throw Error("[git-desk:onlyPlainTextEditsSupported]");
+    throw Error("[git-dock:onlyPlainTextEditsSupported]");
   const selected = new Set(lines);
   let output = parts.slice(0, first).join("\n") + "\n",
     delta = 0,
     found = 0;
   for (let i = first; i < parts.length - 1;) {
     const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(parts[i++]);
-    if (!match) throw Error("[git-desk:cannotLocateHunk]");
+    if (!match) throw Error("[git-dock:cannotLocateHunk]");
     const body: string[] = [];
     let changed = false,
       keep = false,
@@ -89,7 +89,7 @@ export function selectLines(patch: string, lines: number[], reverse: boolean) {
     output += "@@ -" + a + "," + old + " +" + b + "," + next + " @@\n" + body.join("\n") + "\n";
     delta += next - old;
   }
-  if (!found || found !== selected.size) throw Error("[git-desk:selectionExpired]");
+  if (!found || found !== selected.size) throw Error("[git-dock:selectionExpired]");
   return output;
 }
 type Undo = {
@@ -115,7 +115,7 @@ function history(dir: string, token: string, repo: Repo) {
   const stack = recent.get(token);
   const last = stack?.at(-1);
   if (!stack || !last || last.dir !== dir || last.head !== repo.head || last.current !== repo.current)
-    throw Error("[git-desk:undoExpired]");
+    throw Error("[git-dock:undoExpired]");
   return stack;
 }
 
@@ -127,14 +127,14 @@ export async function undoBlock(dir: string, token: string, repo: Repo, all = fa
   for (const step of steps) {
     const key = Number(step.cached) + step.path;
     const version = expected.get(key) ?? await targetVersion(dir, step.path, step.cached);
-    if (version !== step.after) throw Error("[git-desk:diffChangedRefresh] " + step.path);
+    if (version !== step.after) throw Error("[git-dock:diffChangedRefresh] " + step.path);
     expected.set(key, step.before);
   }
   const applied: Undo[] = [];
   try {
     for (const step of steps) {
       if (steps.length > 1 && step.after !== await targetVersion(dir, step.path, step.cached))
-        throw Error("[git-desk:diffChangedRefresh] " + step.path);
+        throw Error("[git-dock:diffChangedRefresh] " + step.path);
       await applyPatch(dir, step.patch, !step.reverse, false, step.cached);
       applied.push(step);
     }
@@ -153,11 +153,11 @@ export async function undoBlock(dir: string, token: string, repo: Repo, all = fa
 }
 
 export async function lines(dir: string, op: Extract<Operation, { kind: "lines" }>, repo: Repo) {
-  if (op.base && op.mode !== "rollback") throw Error("[git-desk:selectionExpired]");
+  if (op.base && op.mode !== "rollback") throw Error("[git-dock:selectionExpired]");
   const patch = await diff(dir, op.path, op.mode === "unstage", op.base ? { mode: "local", hash: op.base } : undefined);
-  if (digest(patch) !== op.version) throw Error("[git-desk:diffChangedRefresh]");
+  if (digest(patch) !== op.version) throw Error("[git-dock:diffChangedRefresh]");
   if (!canEditPatch(patch) || (await git(dir, "ls-files", "-u", "--", op.path)))
-    throw Error("[git-desk:onlyPlainTextEditsSupported]");
+    throw Error("[git-dock:onlyPlainTextEditsSupported]");
   const reverse = op.mode !== "stage";
   const cached = op.mode !== "rollback";
   const partial = selectLines(patch, op.lines, reverse);
@@ -175,20 +175,20 @@ export async function lines(dir: string, op: Extract<Operation, { kind: "lines" 
 }
 export async function resolveConflict(dir: string, op: Extract<Operation, { kind: "resolve" }>) {
   const v = await versions(dir, op.path);
-  if (!v.conflict || v.version !== op.version) throw Error("[git-desk:conflictChangedRefresh]");
+  if (!v.conflict || v.version !== op.version) throw Error("[git-dock:conflictChangedRefresh]");
   if (op.side === "edited") {
-    if (v.binary || op.text === undefined || v.working === null) throw Error("[git-desk:cannotEditFile]");
+    if (v.binary || op.text === undefined || v.working === null) throw Error("[git-dock:cannotEditFile]");
     await writeFile(join(dir, op.path), op.text);
   } else if (v[op.side] === null) return git(dir, "rm", "--", op.path);
   else await git(dir, "checkout", "--" + op.side, "--", op.path);
   return git(dir, "add", "--", op.path);
 }
 export async function ignore(dir: string, path: string, local: boolean) {
-  if (/[\n\r]/.test(path)) throw Error("[git-desk:lineBreaksInPathsUnsupported]");
+  if (/[\n\r]/.test(path)) throw Error("[git-dock:lineBreaksInPathsUnsupported]");
   const target = local ? await excludePath(dir) : join(dir, ".gitignore");
   const st = await lstat(target).catch(() => null);
   if (st && (!st.isFile() || st.nlink !== 1 || (await realpath(target)) !== target))
-    throw Error("[git-desk:ignoreFileMustBeRegular]");
+    throw Error("[git-dock:ignoreFileMustBeRegular]");
   await appendFile(target, "\n/" + path.replace(/[\\*?\[\] ]/g, "\\$&") + "\n");
-  return "[git-desk:updated] " + target;
+  return "[git-dock:updated] " + target;
 }

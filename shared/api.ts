@@ -38,12 +38,12 @@ export type Entry = z.infer<typeof item>;
 export const canRestore = (f: Entry) => /^[ MAD][MD]$/.test(f.status);
 export type Branch = z.infer<typeof branch>;
 export const scan = defineRpc({
-  name: "desk.scan",
+  name: "dock.scan",
   input: z.object(workspace),
   output: info.array(),
 });
 export const refs = defineRpc({
-  name: "desk.refs",
+  name: "dock.refs",
   input: z.object(scope),
   output: z.object({
     branches: branch.array(),
@@ -74,7 +74,7 @@ const filters = z.object({
 });
 export type Filters = z.infer<typeof filters>;
 export const log = defineRpc({
-  name: "desk.log",
+  name: "dock.log",
   input: z.object({
     ...scope,
     tip: oid.optional(),
@@ -102,12 +102,12 @@ export function canEditPatch(text: string) {
     /^@@ -/m.test(text) && !/[\0\uFFFD]/.test(text) && text.lastIndexOf("\ndiff --git ") < 0;
 }
 export const changed = defineRpc({
-  name: "desk.changed",
+  name: "dock.changed",
   input: z.object({ ...scope, range }),
   output: item.array(),
 });
 export const patch = defineRpc({
-  name: "desk.patch",
+  name: "dock.patch",
   input: z.object({
     ...scope,
     range: range.optional(),
@@ -136,7 +136,7 @@ const step = z.object({
 });
 export type Step = z.infer<typeof step>;
 export const create = defineRpc({
-  name: "desk.create",
+  name: "dock.create",
   input: z.object({
     ...workspace,
     folder: folder.optional(),
@@ -179,7 +179,7 @@ const inspection = z.discriminatedUnion("kind", [
 ]);
 export type Inspection = z.infer<typeof inspection>;
 export const inspect = defineRpc({
-  name: "desk.inspect",
+  name: "dock.inspect",
   input: z.object({ ...scope, query: inspection }),
   output: str,
 });
@@ -365,7 +365,7 @@ const op = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("worktreeRemove"), folder, hash: oid }),
 ]);
 export const run = defineRpc({
-  name: "desk.run",
+  name: "dock.run",
   input: z.object({ ...scope, current: str, head: str, op }),
   output: str,
 });

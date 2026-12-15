@@ -5,7 +5,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { View } from "react-native";
 import { inspect, create } from "../shared/api";
 import { Dialog, Bar, Strip, Field, Btn, MenuRow, Note, Label, Check } from "./ui";
-import { type DeskActions, type Popup, short } from "./actions";
+import { type DockActions, type Popup, short } from "./actions";
 
 export function Init({
   workspaceId,
@@ -56,15 +56,15 @@ export function Init({
 }
 
 export function Sync({
-  desk,
+  dock,
   p,
 }: {
-  desk: DeskActions;
+  dock: DockActions;
   p: Extract<Popup, { kind: "pull" | "push" | "fetch" }>;
 }) {
   const { t } = useLabels();
 
-  const { repo: r, refs, show, run } = desk;
+  const { repo: r, refs, show, run } = dock;
   const remotes = refs?.remotes ?? [];
   const dest = p.target ?? r.tracking.split(" ")[0];
   const initial = remotes.find((x) => dest.startsWith(x.name + "/"))?.name;
@@ -82,10 +82,10 @@ export function Sync({
     title = push ? t("push") : pull ? t("pull") : t("fetch");
   const target = { remote, branch };
   const outgoing = useQuery({
-    queryKey: ["outgoing", desk.scope, r.head, desk.revision, p.hash, remote, branch],
+    queryKey: ["outgoing", dock.scope, r.head, dock.revision, p.hash, remote, branch],
     queryFn: () =>
       read({
-        ...desk.scope,
+        ...dock.scope,
         query: {
           kind: "outgoing",
           hash: p.hash,
@@ -197,10 +197,10 @@ export function Sync({
     </Dialog>
   );
 }
-export function Manage({ desk, trees }: { desk: DeskActions; trees: boolean }) {
+export function Manage({ dock, trees }: { dock: DockActions; trees: boolean }) {
   const { t } = useLabels();
 
-  const { refs, repo: r, show, plan, run } = desk;
+  const { refs, repo: r, show, plan, run } = dock;
   const [name, set] = useState(""),
     [value, write] = useState(""),
     [old, select] = useState("");
@@ -215,7 +215,7 @@ export function Manage({ desk, trees }: { desk: DeskActions; trees: boolean }) {
                 detail={x.path}
                 icon="Folder"
                 disabled={!x.repo}
-                on={() => x.repo && desk.openTree(x.repo)}
+                on={() => x.repo && dock.openTree(x.repo)}
               />
               {x.removable && (
                 <Btn

@@ -7,8 +7,8 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { inspect, type Operation, type Step, type Inspection } from "../shared/api";
 import { Dialog, Btn, MenuRow, Strip, Bar, Field, Label, Note, Check, useColors, mono, fill } from "./ui";
-import { type DeskActions, type Popup, short, at } from "./actions";
-export function useInspect(d: DeskActions, query: Inspection, enabled = true) {
+import { type DockActions, type Popup, short, at } from "./actions";
+export function useInspect(d: DockActions, query: Inspection, enabled = true) {
   const read = useRpc(inspect);
   return useQuery({
     queryKey: ["inspect", d.scope, d.repo.head, d.revision, query],
@@ -17,7 +17,7 @@ export function useInspect(d: DeskActions, query: Inspection, enabled = true) {
     retry: false,
   });
 }
-export function CommitMenu({ d, hash, anchor }: { d: DeskActions; hash: string; anchor: Anchor }) {
+export function CommitMenu({ d, hash, anchor }: { d: DockActions; hash: string; anchor: Anchor }) {
   const { t } = useLabels();
 
   const { repo: r, run, plan, show } = d;
@@ -148,7 +148,7 @@ export function CommitMenu({ d, hash, anchor }: { d: DeskActions; hash: string; 
   );
 }
 type Row = Step & { subject: string };
-export function Rewrite({ d, hash }: { d: DeskActions; hash: string }) {
+export function Rewrite({ d, hash }: { d: DockActions; hash: string }) {
   const { t, feedback } = useLabels();
   const data = useInspect(d, { kind: "sequence", hash });
   const [draft, change] = useState<Row[]>(),
@@ -230,7 +230,7 @@ export function Reader({
   d,
   p,
 }: {
-  d: DeskActions;
+  d: DockActions;
   p: Extract<Popup, { kind: "read" | "tree" | "export" | "versions" }> | { kind: "ignored" | "reflog" };
 }) {
   const { t, feedback } = useLabels();
@@ -371,7 +371,7 @@ export function Reader({
     </Dialog>
   );
 }
-function ThreeWay({ path, d, raw }: { path: string; d: DeskActions; raw: string }) {
+function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string }) {
   const { t } = useLabels();
 
   const v = JSON.parse(raw);
@@ -479,7 +479,7 @@ function ThreeWay({ path, d, raw }: { path: string; d: DeskActions; raw: string 
     </>
   );
 }
-export function PatchForm({ d }: { d: DeskActions }) {
+export function PatchForm({ d }: { d: DockActions }) {
   const { t, feedback } = useLabels();
   const [text, set] = useState(""),
     [reverse, toggle] = useState(false);
@@ -539,7 +539,7 @@ export function PatchForm({ d }: { d: DeskActions }) {
   );
 }
 
-export function Split({ d, path }: { d: DeskActions; path: string }) {
+export function Split({ d, path }: { d: DockActions; path: string }) {
   const { t } = useLabels();
   const [message, set] = useState("");
   return (

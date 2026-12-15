@@ -21,7 +21,7 @@ import { discovery } from "../shared/discovery";
 import contribute from "../index.server";
 
 async function setup(t: TestContext) {
-  const root = await mkdtemp(join(tmpdir(), "desk-"));
+  const root = await mkdtemp(join(tmpdir(), "dock-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const dir = join(root, "repo one");
   await mkdir(dir);
@@ -64,7 +64,7 @@ test("scan depth is workspace-specific and stops at .git directories and files",
   } as any);
   const context = { paseo: { workspaces: { ref: () => ({ refresh: () => ({ workspaceDirectory: root }) }) } } };
   async function ids(workspaceId: string) {
-    const rows = await handlers.get("desk.scan")!({ workspaceId }, context);
+    const rows = await handlers.get("dock.scan")!({ workspaceId }, context);
     return rows.map((r: { repo: string }) => r.repo).sort();
   }
   assert.deepEqual(await ids("shallow"), []);
@@ -72,7 +72,7 @@ test("scan depth is workspace-specific and stops at .git directories and files",
   assert.deepEqual(await ids("medium"), ["repo one", "team/app", "team/linked"]);
   assert.deepEqual(await ids("deep"), ["repo one", "team/app", "team/linked", "team/sub/app"]);
   assert.deepEqual((await discover(dir, 4)).map((r) => r.repo), ["."]);
-  const read = (workspaceId: string) => handlers.get("desk.refs")!({ workspaceId, repo: "team/app" }, context);
+  const read = (workspaceId: string) => handlers.get("dock.refs")!({ workspaceId, repo: "team/app" }, context);
   assert.deepEqual((await read("medium")).branches, []);
   await assert.rejects(read("default"), /Invalid repository/);
   for (const id of ["team/app/hidden", "team/linked/hidden", "alias/app", "team/../repo one", "/team/app"])

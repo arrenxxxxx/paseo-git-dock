@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { diffParams, DiffTab } from "./client/DiffTab";
 import { messages } from "./client/i18n";
-import { Desk } from "./client/Desk";
+import { Dock } from "./client/Dock";
 export default function contribute(client: PluginClientContext) {
   for (const [id, key, combo] of [
     ["branches", "gitBranches", "Mod+Shift+B"],
@@ -11,18 +11,18 @@ export default function contribute(client: PluginClientContext) {
     ["changes", "changes", "Alt+0"],
   ] as const) {
     client.addAction({ id, title: messages.message(key), context: "workspace" });
-    client.addKeybinding({ action: id, combo, when: { scope: "desk" } });
+    client.addKeybinding({ action: id, combo, when: { scope: "dock" } });
   }
   client.addWorkspacePanel({
-    id: "desk",
-    title: "Git Desk",
+    id: "dock",
+    title: "Git Dock",
     icon: "GitBranch",
     locations: ["workspace", "explorer"],
-    Component: Desk,
+    Component: Dock,
   });
   client.addWorkspacePanel({
     id: "file-diff",
-    title: "Git Desk Diff",
+    title: "Git Dock Diff",
     icon: "GitCompare",
     locations: ["workspace"],
     params: diffParams,
@@ -31,11 +31,11 @@ export default function contribute(client: PluginClientContext) {
   });
   client.addCommandCenterItem({
     id: "open",
-    title: "Git Desk",
+    title: "Git Dock",
     keywords: ["git", "branches", "diff", "log"],
     icon: "GitBranch",
     context: "workspace",
-    onSelect: ({ openPanel }) => openPanel("desk"),
+    onSelect: ({ openPanel }) => openPanel("dock"),
   });
   return () => {};
 }

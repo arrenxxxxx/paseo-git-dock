@@ -38,7 +38,7 @@ const palettes = {
 };
 
 // Keep the host surface separate so "follow Paseo" can preview the real host mode.
-export function useDeskTheme(host: PluginTheme) {
+export function useDockTheme(host: PluginTheme) {
   const settings = useSettings(diffColors);
   const hostSurface = host.colors.surface0;
   const mode = themeMode(hostSurface, settings.status === "ready" ? settings.values.mode : undefined);

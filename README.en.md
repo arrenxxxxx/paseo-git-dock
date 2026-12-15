@@ -1,20 +1,20 @@
-# Git Desk for Paseo
+# Git Dock for Paseo
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
-Switch repositories, stage individual changes, commit and compare branches in Paseo. Open Git Desk in a workspace or in Explorer.
+Switch repositories, stage individual changes, commit and compare branches in Paseo. Open Git Dock in a workspace or in Explorer.
 
-![Git Desk illustration with the file tree and commit box on the left, a split diff and undo controls on the right](docs/images/workspace-en.svg)
+![Git Dock illustration with the file tree and commit box on the left, a split diff and undo controls on the right](docs/images/workspace-en.svg)
 
 ## Install
 
 Use Paseo 0.21.3 or later with Git on the daemon host’s PATH. Plugins run with the host’s permissions. Use trusted workspaces only.
 
 ```sh
-paseo plugin add git:arrenxxxxx/paseo-git-desk
+paseo plugin add git:arrenxxxxx/paseo-git-dock
 ```
 
-Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Desk**. Open a repository or the parent folder of several repositories.
+Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
 
 ## Choose which changes to keep
 
@@ -75,9 +75,9 @@ npm ci --ignore-scripts
 npm run typecheck
 npm test
 paseo plugin install "$PWD"
-paseo plugin reload git-desk
+paseo plugin reload git-dock
 ```
 
 </details>
 
-Git Desk is an independent community project inspired by the Git tool window in IntelliJ IDEA. It is unaffiliated with JetBrains.
+Git Dock is an independent community project inspired by the Git tool window in IntelliJ IDEA. It is unaffiliated with JetBrains.

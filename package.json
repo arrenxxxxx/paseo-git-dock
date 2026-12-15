@@ -1,5 +1,5 @@
 {
-  "name": "paseo-git-desk",
+  "name": "paseo-git-dock",
   "private": true,
   "version": "0.1.0",
   "files": [
@@ -33,5 +33,5 @@
     "zod": "^4.4.3"
   },
   "license": "MIT",
-  "repository": "https://github.com/arrenxxxxx/paseo-git-desk"
+  "repository": "https://github.com/arrenxxxxx/paseo-git-dock"
 }

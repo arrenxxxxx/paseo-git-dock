@@ -54,7 +54,7 @@ export function useBlockActions(
       } else next = op.all ? [] : stack.slice(0, -1);
       setHistories((all) => ({ ...all, [key]: next }));
     } catch (e) {
-      if (String(e).includes("[git-desk:undoExpired]"))
+      if (String(e).includes("[git-dock:undoExpired]"))
         setHistories((all) => ({ ...all, [key]: [] }));
       setError(feedback(String(e)));
     } finally {
@@ -62,8 +62,8 @@ export function useBlockActions(
       await client.invalidateQueries({
         predicate: ({ queryKey: [key, workspace, target, , , kind, range, file] }) => {
           if (workspace !== workspaceId) return false;
-          if (key === "git-desk") return true;
-          if (key === "git-desk-tab") {
+          if (key === "git-dock") return true;
+          if (key === "git-dock-tab") {
             const tab = target as { repo: string; path: string; side: string };
             return (
               tab.repo === id &&
@@ -71,7 +71,7 @@ export function useBlockActions(
               ["staged", "working", "local"].includes(tab.side)
             );
           }
-          if (key !== "git-desk-data" || target !== id) return false;
+          if (key !== "git-dock-data" || target !== id) return false;
           const local = (range as Range | undefined)?.mode === "local";
           return (
             (kind === "paths" && local) ||

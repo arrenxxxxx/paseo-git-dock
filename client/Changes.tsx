@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { FlatList } from "@getpaseo/plugin/client/ui";
 import { Bar, Btn, Field, Strip, Label, Check, Dialog, MenuRow, Note, fill, useColors } from "./ui";
 import { useInspect } from "./Revision";
-import type { DeskActions } from "./actions";
+import type { DockActions } from "./actions";
 import { conflicted, staged } from "./file-tree";
 
 export function CommitBox({
@@ -19,7 +19,7 @@ export function CommitBox({
   toggle,
   busy,
 }: {
-  d: DeskActions;
+  d: DockActions;
   selected: string[];
   msg: string | undefined;
   write: (s: string) => void;
@@ -186,7 +186,7 @@ export function CommitBox({
   );
 }
 
-export function StashForm({ d, paths }: { d: DeskActions; paths?: string[] }) {
+export function StashForm({ d, paths }: { d: DockActions; paths?: string[] }) {
   const { t } = useLabels();
 
   const [message, set] = useState(""),
@@ -234,7 +234,7 @@ export function StashList({
   selected,
   select,
 }: {
-  d: DeskActions;
+  d: DockActions;
   selected?: string;
   select: (x: string) => void;
 }) {

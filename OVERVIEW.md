@@ -1,6 +1,6 @@
-# Git Desk
+# Git Dock
 
-Git Desk adds a Git tool window and dedicated diff tabs to Paseo workspaces and Explorer. It follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
+Git Dock adds a Git tool window and dedicated diff tabs to Paseo workspaces and Explorer. It follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
 
 Choose a repository, review changes, stage files or selected lines, commit, browse the log, compare revisions and inspect file history. The branch menu provides checkout, merge, rebase and tag actions. The panel also supports remotes, worktrees, stashes, patches and text conflict resolution. Open the console for operation results.
 

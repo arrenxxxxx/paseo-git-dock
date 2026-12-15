@@ -41,7 +41,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
   const wire = (contract: any) => async (q: any) => {
     calls.push([contract.name, q]);
     switch (contract.name) {
-      case "desk.scan":
+      case "dock.scan":
         return ["alpha", "beta"].map((repo) => ({
           repo,
           name: repo,
@@ -56,7 +56,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
           error: "",
           index: "",
         }));
-      case "desk.refs":
+      case "dock.refs":
         return {
           branches: [
             { name: "main", ref: "refs/heads/main", hash: main, upstream: "" },
@@ -68,16 +68,16 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
           ],
           stashes: [],
         };
-      case "desk.changed":
+      case "dock.changed":
         return [{ path: "src/index.ts", status: "M" }];
-      case "desk.inspect":
+      case "dock.inspect":
         if (q.query.kind === "restoreVersion") return main;
         return "Test commit details";
-      case "desk.patch":
+      case "dock.patch":
         return { text: patchText, version: main };
-      case "desk.run":
+      case "dock.run":
         return "ok";
-      case "desk.log":
+      case "dock.log":
         return "\x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
       default:
         throw Error(contract.name);
@@ -152,11 +152,11 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
       assert.match(when.scope, bareId);
     },
   });
-  return { Desk: panels.desk.Component, calls, targets, panels, language, saved };
+  return { Dock: panels.dock.Component, calls, targets, panels, language, saved };
 }
 for (const compact of [false, true])
   test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
-    const { Desk, calls, targets, panels, language, saved } = fixture();
+    const { Dock, calls, targets, panels, language, saved } = fixture();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     let ui: any;
     const tick = async () => {
@@ -179,7 +179,7 @@ for (const compact of [false, true])
           h(
             QueryClientProvider,
             { client },
-            h(Desk, {
+            h(Dock, {
               workspaceId: "w",
               theme: {
                 colors: { foreground: compact ? "white" : "black", surface0: compact ? "black" : "white" },
@@ -197,7 +197,7 @@ for (const compact of [false, true])
         (v: any) => v.props.style?.backgroundColor === color,
       );
       assert(surface(compact ? "#212630" : "#F5F7FB"));
-      assert.equal(label(ui.root).includes("Git Desk"), !compact);
+      assert.equal(label(ui.root).includes("Git Dock"), !compact);
       assert.equal(label(ui.root).includes("after"), !compact);
       if (!compact) assert(surface("#DEEBFF"));
       const commitField = ui.root.findByProps({ placeholder: "提交说明" });
@@ -212,7 +212,7 @@ for (const compact of [false, true])
         assert.equal(ui.root.findAllByType("Modal").length, 1);
       };
       const dismiss = () => act(async () => ui.root.findByType("Modal").props.onRequestClose());
-      const scans = () => calls.filter(([name]) => name === "desk.scan").length;
+      const scans = () => calls.filter(([name]) => name === "dock.scan").length;
       const beforeDepth = scans();
       await click("扫描深度");
       await click("+");
@@ -284,7 +284,7 @@ for (const compact of [false, true])
       }
       assert.deepEqual(
         calls
-          .filter(([method, q]) => method === "desk.patch" && q.path === "src/partial.ts")
+          .filter(([method, q]) => method === "dock.patch" && q.path === "src/partial.ts")
           .map(([, q]) => q.staged),
         [true, false],
       );
@@ -386,7 +386,7 @@ for (const compact of [false, true])
       assert.deepEqual(await openMenuDiff(), compared);
       await act(async () => diffUi.update(renderDiff(2)));
       await tick();
-      assert.equal(calls.filter(([m, q]) => m === "desk.patch" && q.range?.mode === "compare").length, 2);
+      assert.equal(calls.filter(([m, q]) => m === "dock.patch" && q.range?.mode === "compare").length, 2);
       await click("index.ts");
       const hasColor = (view: any, color: string) =>
         view.root.findAllByType("View").some((x: any) => x.props.style?.backgroundColor === color);
@@ -436,7 +436,7 @@ for (const compact of [false, true])
       assert(
         calls.some(
           ([method, q]) =>
-            method === "desk.patch" && q.repo === "beta" && q.range?.left === topic && q.range.right === main,
+            method === "dock.patch" && q.repo === "beta" && q.range?.left === topic && q.range.right === main,
         ),
       );
       await click("日志");
@@ -477,7 +477,7 @@ for (const compact of [false, true])
       menuAtButton("提交 · 22222222");
       await dismiss();
       await click("index.ts");
-      assert(calls.some(([method, q]) => method === "desk.patch" && q.range?.mode === "commit"));
+      assert(calls.some(([method, q]) => method === "dock.patch" && q.range?.mode === "commit"));
       await click("变更");
       await click("index.ts");
       assert.doesNotMatch(label(ui.root), /三个版本/);
@@ -485,7 +485,7 @@ for (const compact of [false, true])
       assert.equal(ui.root.findAllByType("Modal").length, 1);
       assert(label(ui.root).includes("after"));
       await click("取消");
-      assert(!calls.some(([m]) => m === "desk.run"));
+      assert(!calls.some(([m]) => m === "dock.run"));
       if (compact) await click("返回");
       await click("Dao.java");
       const actions = ui.root.findAllByType("Pressable").map(label);
@@ -497,7 +497,7 @@ for (const compact of [false, true])
       assert.doesNotMatch(label(menu), /三个版本|文件历史/);
       await act(async () => menu.findByProps({ accessibilityLabel: "加入 Git 管理" }).props.onPress());
       await tick();
-      const writes = calls.filter(([method]) => method === "desk.run");
+      const writes = calls.filter(([method]) => method === "dock.run");
       assert.equal(writes.length, 1);
       assert.equal(writes[0][1].repo, "beta");
       assert.deepEqual(writes[0][1].op, { kind: "stage", paths: ["core/src/main/java/example/Dao.java"] });
@@ -512,17 +512,17 @@ for (const compact of [false, true])
       assert.match(details, /src\/.*文件 · 2.*index.ts.*partial.ts/s);
       assert.doesNotMatch(details, /Dao.java/);
       await click("取消");
-      assert.equal(calls.filter(([m]) => m === "desk.run").length, 1);
+      assert.equal(calls.filter(([m]) => m === "dock.run").length, 1);
       await act(async () => ui.root.findByProps({ placeholder: "过滤路径" }).props.onChangeText("index"));
       await rightClick("src", 0, "Pressable");
       await click("回滚");
       await click("确认回滚");
-      assert.deepEqual(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op, {
+      assert.deepEqual(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op, {
         kind: "restorePaths", paths: ["src/index.ts"], version: main,
       });
       await click("日志");
       await click("Fetch");
-      assert.equal(calls.filter(([m, q]) => m === "desk.run" && q.op.kind === "fetch").length, 1);
+      assert.equal(calls.filter(([m, q]) => m === "dock.run" && q.op.kind === "fetch").length, 1);
       assert.equal(ui.root.findAllByType("Modal").length, 0);
       assert.equal(ui.root.findAllByProps({ accessibilityLabel: "覆盖工作区此块" }).length, 0);
       if (compact) {
@@ -534,24 +534,24 @@ for (const compact of [false, true])
       await click("index.ts");
       await act(async () => ui.root.findByProps({ accessibilityLabel: "覆盖工作区此块" }).props.onPress());
       await tick();
-      assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.mode, "rollback");
+      assert.equal(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op.mode, "rollback");
       assert.equal(ui.root.findAllByType("Modal").length, 0);
       assert(label(ui.root).indexOf("撤销上一步") < label(ui.root).indexOf("after"));
       const undoButtons = ui.root.findAllByType("Pressable").filter((btn: any) => label(btn) === "撤销上一步");
       assert.deepEqual(undoButtons.map(floating), [false, true]);
       await click("选择块");
       await click("暂存所选");
-      const previous = calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op;
+      const previous = calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op;
       assert.equal(previous.previous, "ok");
       assert.equal(previous.block, true);
       assert(label(ui.root).includes("全部撤销 (2)"));
       await click("撤销上一步");
-      assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.kind, "undoBlock");
+      assert.equal(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op.kind, "undoBlock");
       assert(label(ui.root).includes("撤销上一步"));
       await act(async () => ui.root.findByProps({ accessibilityLabel: "暂存此块" }).props.onPress());
       await tick();
       await click("全部撤销");
-      assert.deepEqual(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op, {
+      assert.deepEqual(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op, {
         kind: "undoBlock", token: "ok", all: true,
       });
       assert(!label(ui.root).includes("撤销上一步"));
@@ -613,7 +613,7 @@ test("block arrows in independent tabs respect the writable side and allow immed
   const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
   const arrows = () => ui.root.findAllByType("Pressable")
     .filter((x: any) => x.props.accessibilityLabel?.includes("此块"));
-  const last = () => calls.filter(([name]) => name === "desk.run").at(-1)?.[1].op;
+  const last = () => calls.filter(([name]) => name === "dock.run").at(-1)?.[1].op;
   try {
     for (const [side, names] of Object.entries({
       working: ["暂存此块", "覆盖工作区此块"], staged: ["取消暂存此块"], local: ["覆盖工作区此块"],
