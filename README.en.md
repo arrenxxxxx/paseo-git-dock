@@ -4,7 +4,7 @@
 
 Switch repositories, stage individual changes, commit and compare branches in Paseo. Open Git Dock in a workspace or in Explorer.
 
-![Git Dock illustration with the file tree and commit box on the left, a split diff and undo controls on the right](docs/images/workspace-en.svg)
+![Git Dock with staged files and the commit box on the left and a split diff on the right](assets/workspace-en.jpg)
 
 ## Install
 
@@ -13,6 +13,8 @@ Use Paseo 0.21.3 or later with Git on the daemon host’s PATH. Plugins run with
 ```sh
 paseo plugin add git:arrenxxxxx/paseo-git-dock
 ```
+
+Once the first npm release is available, use `paseo plugin add npm:paseo-git-dock` to install the published version instead.
 
 Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
 

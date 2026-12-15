@@ -1,5 +1,14 @@
 {
- "id":"git-dock","name":"Git Dock",
- "description":"Explore multiple repositories, compare revisions and review changes in a Git tool window.",
- "requirements":{"paseo":">=0.21.3"}
+  "id": "git-dock",
+  "name": "Git Dock",
+  "description": "Manage multiple Git repositories in Paseo, stage changes by line, browse commit history and compare branches.",
+  "media": ["assets/workspace-en.jpg"],
+  "translations": {
+    "zh-CN": {
+      "name": "Git Dock",
+      "description": "在 Paseo 中管理多个 Git 仓库，逐行暂存改动、浏览提交图、比较分支并解决冲突。",
+      "media": ["assets/workspace-zh.jpg"]
+    }
+  },
+  "requirements": { "paseo": ">=0.21.3" }
 }

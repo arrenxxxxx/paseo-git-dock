@@ -1,11 +1,13 @@
 {
   "name": "paseo-git-dock",
-  "private": true,
+  "description": "Manage multiple Git repositories in Paseo, stage changes by line, browse commit history and compare branches.",
+  "keywords": ["paseo", "paseo-plugin", "git", "diff", "worktree"],
   "version": "0.1.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
+    "assets/",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",
@@ -33,5 +35,8 @@
     "zod": "^4.4.3"
   },
   "license": "MIT",
-  "repository": "https://github.com/arrenxxxxx/paseo-git-dock"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arrenxxxxx/paseo-git-dock.git"
+  }
 }

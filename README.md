@@ -4,7 +4,7 @@
 
 在 Paseo 里切换仓库、逐块暂存、提交和比较分支。工作区和 Explorer 都能打开 Git Dock。
 
-![Git Dock 界面示意图，左侧是暂存区、文件树和提交框，右侧是双栏差异和顶部撤销按钮](docs/images/workspace-zh.svg)
+![Git Dock 中文界面，左侧是暂存区、文件树和提交框，右侧是双栏差异](assets/workspace-zh.jpg)
 
 ## 安装
 
@@ -13,6 +13,8 @@
 ```sh
 paseo plugin add git:arrenxxxxx/paseo-git-dock
 ```
+
+npm 首版发布后，也可用 `paseo plugin add npm:paseo-git-dock` 安装正式版。两种安装方式任选其一。
 
 按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Dock**。可直接打开仓库，也可以打开多个仓库的上一级目录。
 
