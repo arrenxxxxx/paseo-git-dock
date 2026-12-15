@@ -1,0 +1,135 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { buildSync } from "esbuild";
+import { createRequire } from "node:module";
+const load = createRequire(process.cwd() + "/package.json");
+const React = load("react"),
+  { act, create } = load("react-test-renderer");
+const { QueryClient, QueryClientProvider } = load("@tanstack/react-query");
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const h = React.createElement;
+const code = buildSync({
+  entryPoints: ["client/Desk.tsx"],
+  bundle: true,
+  platform: "node",
+  packages: "external",
+  jsx: "automatic",
+  write: false,
+}).outputFiles[0].text;
+const main = "1".repeat(40),
+  topic = "2".repeat(40);
+function fixture() {
+  const calls: any[] = [];
+  const wire = (contract: any) => async (q: any) => {
+    calls.push([contract.name, q]);
+    switch (contract.name) {
+      case "desk.scan":
+        return ["alpha", "beta"].map((repo) => ({
+          repo,
+          name: repo,
+          files: [{ path: "src/index.ts", status: " M" }],
+          current: "main",
+          head: main,
+          tracking: "",
+          error: "",
+          index: "",
+        }));
+      case "desk.refs":
+        return {
+          branches: [{ name: "topic", ref: "refs/heads/topic", hash: topic, upstream: "" }],
+          stashes: [],
+        };
+      case "desk.changed":
+        return [{ path: "src/index.ts", status: "M" }];
+      case "desk.patch":
+        return { text: "@@ -1 +1 @@\n-before\n+after\n", version: main };
+      case "desk.log":
+        return "* \x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
+      default:
+        throw Error(contract.name);
+    }
+  };
+  const mock: Record<string, unknown> = {
+    "react-native": {
+      Text: "Text",
+      Pressable: "Pressable",
+      View: "View",
+      TextInput: "TextInput",
+      Platform: { OS: "web" },
+    },
+    "@getpaseo/plugin/client": { useRpc: wire, useTabState: () => [{ repo: "" }, () => {}] },
+    "@getpaseo/plugin/client/ui": {
+      ScrollView: "ScrollView",
+      FlatList: ({ data, renderItem }: any) =>
+        h("List", {}, ...data.map((item: any, index: number) => renderItem({ item, index }))),
+    },
+  };
+  const m = { exports: {} as any };
+  new Function("module", "exports", "require", code)(m, m.exports, (s: string) => mock[s] ?? load(s));
+  return { Desk: m.exports.Desk, calls };
+}
+for (const compact of [false, true])
+  test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
+    const { Desk, calls } = fixture();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    let ui: any;
+    const tick = async () => {
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 15));
+      });
+    };
+    const label = (x: any): string => (typeof x === "string" ? x : (x.children?.map(label).join("") ?? ""));
+    const click = async (s: string) => {
+      const btn = ui.root
+        .findAllByType("Pressable")
+        .find((x: any) => label(x).includes(s) && !x.props.disabled);
+      assert(btn, "Missing " + s);
+      await act(async () => btn.props.onPress());
+      await tick();
+    };
+    try {
+      await act(async () => {
+        ui = create(
+          h(
+            QueryClientProvider,
+            { client },
+            h(Desk, {
+              workspaceId: "w",
+              theme: {
+                colors: { foreground: compact ? "white" : "black", surface0: compact ? "black" : "white" },
+              },
+              layout: { compact },
+              tab: {},
+            }),
+          ),
+        );
+      });
+      await tick();
+      await tick();
+      await click("alpha");
+      await click("beta");
+      await click("比较");
+      await click("main  1111111");
+      await click("topic");
+      await click("index.ts");
+      assert.match(label(ui.root), /after/);
+      assert(
+        calls.some(
+          ([method, q]) =>
+            method === "desk.patch" && q.repo === "beta" && q.range.left === topic && q.range.right === main,
+        ),
+      );
+      await click("日志");
+      await click("Test commit");
+      await click("index.ts");
+      assert(calls.some(([method, q]) => method === "desk.patch" && q.range.mode === "commit"));
+      await click("变更");
+      await click("index.ts");
+      await click("回滚");
+      await click("取消");
+      assert(!calls.some(([m]) => m === "desk.run"));
+    } finally {
+      await act(async () => ui?.unmount());
+      client.clear();
+    }
+  });

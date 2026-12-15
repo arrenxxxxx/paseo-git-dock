@@ -1,0 +1,5 @@
+{
+ "id":"git-desk","name":"Git Desk",
+ "description":"Explore multiple repositories, compare revisions and review changes in a Git tool window.",
+ "requirements":{"paseo":">=0.21.3"}
+}
