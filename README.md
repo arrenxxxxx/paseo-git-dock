@@ -1,10 +1,27 @@
-# Git Dock for Paseo
+# <img src="assets/icon.png" width="36" height="36" alt=""> Git Dock for Paseo
 
 **简体中文** · [English](README.en.md) · [MIT](LICENSE)
 
 在 Paseo 工作区或 Explorer 里审查代码、暂存改动、提交和比较分支。一个工作区里有多个 Git 仓库时，点左上角的仓库名就能切换。
 
 ![Git Dock 0.2.0 深色界面，左侧按暂存状态分组，右侧并排显示 search.ts 的 8 行新增和 4 行删除](assets/workspace-zh.jpg)
+
+<details>
+<summary>展开查看提交历史、分支比较和差异配色</summary>
+
+**提交历史** · 按分支查找提交，沿彩色轨迹查看分叉和合并。
+
+![分支列表、提交图和历史记录](assets/log-zh.jpg)
+
+**分支比较** · 从共同祖先比较，查看功能分支上的改动。
+
+![浅色主题下的分支比较和并排差异](assets/compare-zh.jpg)
+
+**差异配色** · 在「更多」菜单打开配色设置，实时预览行内高亮。
+
+![深色主题下的配色预览与色值设置](assets/colors-zh.jpg)
+
+</details>
 
 ## 安装
 

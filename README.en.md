@@ -1,10 +1,27 @@
-# Git Dock for Paseo
+# <img src="assets/icon.png" width="36" height="36" alt=""> Git Dock for Paseo
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
 Review code, stage changes, commit and compare branches in a Paseo workspace or Explorer. If your workspace contains several Git repositories, click the repository name in the upper left to switch between them.
 
 ![Git Dock 0.2.0 in dark mode, with files grouped by staging status and a side-by-side diff of search.ts showing 8 additions and 4 deletions](assets/workspace-en.jpg)
+
+<details>
+<summary>Explore the commit graph, branch comparison and diff colors</summary>
+
+**Commit history** · Filter by branch and follow the colored lines through merges.
+
+![Branch list, commit graph and history](assets/log-en.jpg)
+
+**Branch comparison** · Compare from the merge base to review a feature branch.
+
+![Side-by-side branch comparison in light mode](assets/compare-en.jpg)
+
+**Diff colors** · Open More to preview a palette and adjust inline highlights.
+
+![Palette editor with a dark diff preview](assets/colors-en.jpg)
+
+</details>
 
 ## Install
 

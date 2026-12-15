@@ -1,8 +1,10 @@
 # Git Dock
 
-Git Dock adds a Git tool window and dedicated diff tabs to Paseo workspaces and Explorer. It follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
+Review side-by-side diffs, stage selected lines and commit across multiple Git repositories in Paseo workspaces or Explorer. When a file contains two unrelated edits, commit one and leave the other in your working tree.
 
-Choose a repository, review changes, stage files or selected lines, commit, browse the log, compare revisions and inspect file history. The branch menu provides checkout, merge, rebase and tag actions. The panel also supports remotes, worktrees, stashes, patches and text conflict resolution. Open the console for operation results.
+Select a file in Changes to preview it, or right-click or long-press to open a separate diff tab. Trace a change through the commit graph in Log, or use Compare to see what a branch added since its merge base. The branch menu provides checkout, merge, rebase and tag actions. You can also manage remotes, worktrees, stashes and patches, and resolve text conflicts.
+
+Preview and save a palette under More → Diff colors. The panel and separate diff tabs share it on this device. Git Dock follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
 
 Requires Paseo 0.21.3 or later, Git on the daemon PATH and a trusted workspace. Developed on Linux with Git 2.53. Configure Git identity, signing and noninteractive credentials on the host. Scan depth is configurable per workspace. The default includes the root and direct children. Discovery stops at each .git file or directory.
 
