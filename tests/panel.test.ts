@@ -18,7 +18,23 @@ const code = buildSync({
 }).outputFiles[0].text;
 const main = "1".repeat(40),
   topic = "2".repeat(40);
-function fixture() {
+function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-before\n+after\n") {
+  let locale = "zh-CN";
+  const listeners = new Set<() => void>();
+  const i18n = load("./node_modules/@getpaseo/plugin/dist/client/translations.js");
+  const runtime = new i18n.PluginTranslationRuntime({
+    getLocale: () => locale,
+    subscribe: (fn: () => void) => {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  });
+  const language = (next: string) => {
+    locale = next;
+    for (const fn of listeners) fn();
+  };
+  const subscribers = new Set<() => void>();
+  let saved: any;
   const calls: any[] = [];
   const targets: any[] = [];
   const panels: Record<string, any> = {};
@@ -48,7 +64,7 @@ function fixture() {
       case "desk.changed":
         return [{ path: "src/index.ts", status: "M" }];
       case "desk.patch":
-        return { text: "@@ -1 +1 @@\n-before\n+after\n", version: main };
+        return { text: patchText, version: main };
       case "desk.run":
         return "ok";
       case "desk.log":
@@ -69,6 +85,33 @@ function fixture() {
     },
     "@getpaseo/plugin/client": {
       useRpc: wire,
+      useSettings: (doc: any) => {
+        saved ??= { values: doc.schema.parse({}), revision: "0" };
+        const state = React.useSyncExternalStore(
+          (notify: () => void) => {
+            subscribers.add(notify);
+            return () => subscribers.delete(notify);
+          },
+          () => saved,
+        );
+        return {
+          ...state,
+          status: "ready",
+          save: async (values: any, revision: string) => {
+            assert.equal(revision, saved.revision);
+            saved = { values: doc.schema.parse(values), revision: String(Number(revision) + 1) };
+            for (const notify of subscribers) notify();
+            return true;
+          },
+        };
+      },
+      useActionScope: () => null,
+      useActionHandler: () => {},
+    defineTranslations: i18n.defineTranslations,
+      useTranslation: (m: any) => {
+        const current = React.useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
+        return { locale: current, t: (key: string) => runtime.t(m, key) };
+      },
       useWorkspaceLayout: () => ({ open: (target: any) => targets.push(target) }),
       useTabState: () => [{ repo: "" }, () => {}],
     },
@@ -81,14 +124,25 @@ function fixture() {
     },
   };
   const m = { exports: {} as any };
+  // Paseo rejects the entire client contribution if an action or scope ID is invalid.
+  const bareId = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)*$/;
+  const registered = new Set<string>();
   new Function("module", "exports", "require", code)(m, m.exports, (s: string) => mock[s] ?? load(s));
   m.exports.default({
     addWorkspacePanel: (p: any) => {
       panels[p.id] = p;
     },
     addCommandCenterItem: () => {},
+    addAction: ({ id }: { id: string }) => {
+      assert.match(id, bareId);
+      registered.add(id);
+    },
+    addKeybinding: ({ action, when }: { action: string; when: { scope: string } }) => {
+      assert(registered.has(action));
+      assert.match(when.scope, bareId);
+    },
   });
-  return { Desk: panels.desk.Component, calls, targets, panels };
+  return { Desk: panels.desk.Component, calls, targets, panels, language };
 }
 for (const compact of [false, true])
   test("panel interaction " + (compact ? "compact dark" : "wide light"), async () => {
@@ -253,3 +307,12 @@ for (const compact of [false, true])
       client.clear();
     }
   });
+
+test("all Paseo locales use the same complete translation keys", () => {
+  const english = load("./client/locales/en.json");
+  for (const name of ["ar", "es", "fr", "ja", "ko", "pt-BR", "ru", "zh-CN"]) {
+    const dict = load("./client/locales/" + name + ".json");
+    assert.deepEqual(Object.keys(dict).sort(), Object.keys(english).sort());
+    assert(Object.values(dict).every((v) => typeof v === "string" && v.trim().length > 0));
+  }
+});

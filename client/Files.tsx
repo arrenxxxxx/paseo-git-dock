@@ -1,6 +1,7 @@
+import { useLabels } from "./i18n";
 import { useMemo, useState, useContext } from "react";
 import { Modal, Platform, View, Pressable, Text, useWindowDimensions } from "react-native";
-import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
+import { ScrollView, FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
 import { Label, Bar, Btn, Note, Theme, fill, Field } from "./ui";
 import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
@@ -13,7 +14,13 @@ export function Files({
   choose,
   openDiff,
   stage,
+  extra,
+  checked,
+  check,
 }: {
+  extra?: (f: Entry, indexed: boolean) => [string, string, () => void][];
+  checked?: string[];
+  check?: (path: string) => void;
   files: Entry[];
   selected?: string;
   indexed: boolean;
@@ -22,6 +29,8 @@ export function Files({
   openDiff: (f: Entry, indexed: boolean) => void;
   stage?: (f: Entry, add: boolean) => void;
 }) {
+  const { t } = useLabels();
+
   const theme = useContext(Theme),
     c = theme.colors;
   const [filter, setFilter] = useState(""),
@@ -75,7 +84,8 @@ export function Files({
     <View style={fill}>
       <Bar>
         <Label grow bold>
-          文件 · {files.length}
+          {t("filesCount") + " "}
+          {files.length}
         </Label>
         <Btn
           icon={flat ? "FolderTree" : "List"}
@@ -84,7 +94,7 @@ export function Files({
             setClosed(new Set());
           }}
         >
-          {flat ? "目录" : "平铺"}
+          {flat ? t("tree") : t("flat")}
         </Btn>
         {(local || !flat) && (
           <Btn
@@ -96,7 +106,7 @@ export function Files({
               )
             }
           >
-            {collapsed ? "展开" : "折叠"}
+            {collapsed ? t("expand") : t("collapse")}
           </Btn>
         )}
       </Bar>
@@ -106,21 +116,23 @@ export function Files({
           setFilter(s);
           setClosed(new Set());
         }}
-        hint="过滤路径"
+        hint={t("filterPaths")}
       />
       <FlatList
         data={visible}
         keyExtractor={(r) => r.key}
-        ListEmptyComponent={<Note>{filter ? "无匹配项" : "无文件变更"}</Note>}
+        ListEmptyComponent={<Note>{filter ? t("noMatches") : t("noChangedFiles")}</Note>}
         renderItem={({ item: r }) => {
           const inset = 6 + Math.min(5, r.depth) * 12;
           if (r.kind !== "file") {
             const open = !closed.has(r.key);
+            const name =
+              r.kind === "group" ? t(r.label as "staged" | "unstaged" | "untracked" | "conflict") : r.label;
             return (
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
-                accessibilityLabel={r.label}
+                accessibilityLabel={name}
                 onPress={() => {
                   const next = new Set(closed);
                   if (!next.delete(r.key)) next.add(r.key);
@@ -150,7 +162,7 @@ export function Files({
                     flexShrink: 1,
                   }}
                 >
-                  {r.label}
+                  {name}
                 </Text>
                 <Label color={c.foregroundMuted}> {r.count}</Label>
               </Pressable>
@@ -160,15 +172,15 @@ export function Files({
             active = selected === f.path && (!local || indexed === r.indexed);
           const [status, color] =
             r.status === "?"
-              ? ["未跟踪", c.statusDanger]
+              ? [t("untracked"), c.statusDanger]
               : r.status === "U"
-                ? ["冲突", c.statusWarning]
+                ? [t("conflict"), c.statusWarning]
                 : r.status === "A"
-                  ? ["新增", c.statusSuccess]
+                  ? [t("added"), c.statusSuccess]
                   : r.status === "D"
-                    ? ["删除", c.foregroundMuted]
-                    : ["修改", c.accent];
-          const action = stageAction(f, r.indexed);
+                    ? [t("delete"), c.foregroundMuted]
+                    : [t("modified"), c.accent];
+          const action = t(stageAction(f, r.indexed));
           const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
           const context =
             Platform.OS === "web"
@@ -193,6 +205,15 @@ export function Files({
                 borderColor: active ? c.accent : "transparent",
               }}
             >
+              {check && r.status !== "U" && (
+                <Pressable onPress={() => check(f.path)} style={{ padding: 4 }}>
+                  <Icon
+                    name={checked?.includes(f.path) ? "SquareCheck" : "Square"}
+                    size={15}
+                    color={c.accent}
+                  />
+                </Pressable>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
@@ -203,7 +224,13 @@ export function Files({
                     ? undefined
                     : (e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)
                 }
-                style={{ ...fill, flexDirection: "row", alignItems: "center", minHeight: 26, gap: 6 }}
+                style={{
+                  ...fill,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  minHeight: 26,
+                  gap: 6,
+                }}
               >
                 <Icon name={fileType(r.label)} color={color} size={15} />
                 <Text
@@ -223,7 +250,11 @@ export function Files({
                   <Text
                     numberOfLines={1}
                     ellipsizeMode="head"
-                    style={{ fontSize: size - 1, flex: 1, color: c.foregroundMuted }}
+                    style={{
+                      fontSize: size - 1,
+                      flex: 1,
+                      color: c.foregroundMuted,
+                    }}
                   >
                     {r.parent}
                   </Text>
@@ -231,7 +262,7 @@ export function Files({
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={"文件操作 " + f.path}
+                accessibilityLabel={t("fileActions") + " " + f.path}
                 onPress={(e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)}
                 style={{ padding: 5 }}
               >
@@ -264,8 +295,14 @@ export function Files({
         <Modal transparent visible onRequestClose={close} animationType="none">
           <View style={fill}>
             <Pressable
-              accessibilityLabel="关闭文件菜单"
-              style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0 }}
+              accessibilityLabel={t("closeFileMenu")}
+              style={{
+                position: "absolute",
+                top: 0,
+                bottom: 0,
+                left: 0,
+                right: 0,
+              }}
               onPress={close}
             />
             <View
@@ -275,35 +312,41 @@ export function Files({
                 position: "absolute",
                 width: Math.min(224, screen.width - 16),
                 left: Math.max(8, Math.min(target.x, screen.width - 232)),
-                top: Math.max(8, Math.min(target.y, screen.height - (stage ? 166 : 130))),
+                top: Math.max(8, Math.min(target.y, screen.height - 460)),
                 backgroundColor: c.surface1,
                 borderColor: c.border,
                 borderWidth: 1,
                 borderRadius: 7,
                 paddingVertical: 5,
+                maxHeight: Math.min(450, screen.height - 16),
               }}
             >
-              <View
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 5,
-                  borderBottomWidth: 1,
-                  borderColor: c.border,
-                }}
-              >
-                <Label color={c.foregroundMuted}>{menu.label}</Label>
-              </View>
-              {item("查看差异", "GitCompare", () => openDiff(menu.file, menu.indexed))}
-              {stage &&
-                item(
-                  stageAction(menu.file, menu.indexed),
-                  menu.status === "U" ? "TriangleAlert" : menu.indexed ? "Minus" : "Plus",
-                  () => stage(menu.file, !menu.indexed),
-                  busy,
-                )}
-              {item("复制仓库相对路径", "Copy", () => {
-                void copyText(menu.file.path).catch(() => toast.error("复制失败"));
-              })}
+              <ScrollView>
+                <View
+                  style={{
+                    paddingHorizontal: 12,
+                    paddingVertical: 5,
+                    borderBottomWidth: 1,
+                    borderColor: c.border,
+                  }}
+                >
+                  <Label color={c.foregroundMuted}>{menu.label}</Label>
+                </View>
+                {item(t("showDiff"), "GitCompare", () => openDiff(menu.file, menu.indexed))}
+                {stage &&
+                  item(
+                    t(stageAction(menu.file, menu.indexed)),
+                    menu.status === "U" ? "TriangleAlert" : menu.indexed ? "Minus" : "Plus",
+                    () => stage(menu.file, !menu.indexed),
+                    busy,
+                  )}
+                {item(t("copyRelativePath"), "Copy", () => {
+                  void copyText(menu.file.path).catch(() => toast.error(t("copyFailed")));
+                })}
+                {extra?.(menu.file, menu.indexed).map(([title, icon, action]) => (
+                  <View key={title}>{item(title, icon, action, busy)}</View>
+                ))}
+              </ScrollView>
             </View>
           </View>
         </Modal>

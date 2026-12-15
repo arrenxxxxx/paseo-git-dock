@@ -10,16 +10,16 @@ test("single-child folders collapse, while a leaf and a branch point remain sepa
   const rows = rowsFor(files, false, true);
   assert.deepEqual(
     rows.map((r) => r.label),
-    ["未暂存", prefix, "api/one", "A.java", "dao/two", "B.java", "Entry.java"],
+    ["unstaged", prefix, "api/one", "A.java", "dao/two", "B.java", "Entry.java"],
   );
   assert.deepEqual(
     visibleRows(rows, new Set([rows[2].key])).map((r) => r.label),
-    ["未暂存", prefix, "api/one", "dao/two", "B.java", "Entry.java"],
+    ["unstaged", prefix, "api/one", "dao/two", "B.java", "Entry.java"],
   );
   assert.equal(visibleRows(rows, new Set([rows[1].key])).length, 2);
   assert.deepEqual(
     rowsFor(files.slice(0, 1), false, true).map((r) => r.label),
-    ["未暂存", prefix + "/api/one", "A.java"],
+    ["unstaged", prefix + "/api/one", "A.java"],
   );
 });
 test("flat rows preserve the parent path, selection key and status side", () => {

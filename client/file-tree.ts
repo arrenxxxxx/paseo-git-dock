@@ -2,11 +2,14 @@ import type { Entry } from "../shared/api";
 
 export const conflicted = (f: Entry) => ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
 export const staged = (f: Entry) => !conflicted(f) && f.status[0] !== " " && f.status[0] !== "?";
+// Both HEAD → index and index → worktree must be modifications of an existing file.
+export const hasThreeVersions = (f: Entry) => f.status === "MM";
+export const hasHistory = (f: Entry) => f.status !== "??" && f.status[0] !== "A" && f.status !== " A";
 
 export function stageAction(file: Entry, indexed: boolean) {
-  if (conflicted(file)) return "标记已解决";
-  if (indexed) return "取消暂存";
-  return file.status === "??" ? "加入 Git 管理" : "暂存";
+  if (conflicted(file)) return "resolveConflict";
+  if (indexed) return "unstage";
+  return file.status === "??" ? "addToGit" : "stage";
 }
 
 type Row = { key: string; depth: number; label: string; indexed: boolean } & (
@@ -70,13 +73,13 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
   else {
     const untracked = files.filter((f) => f.status === "??");
     const separate = untracked.length > 1000;
-    section("冲突", files.filter(conflicted));
-    section("已暂存", files.filter(staged), true);
+    section("conflict", files.filter(conflicted));
+    section("staged", files.filter(staged), true);
     section(
-      "未暂存",
+      "unstaged",
       files.filter((f) => !conflicted(f) && f.status[1] !== " " && (!separate || f.status !== "??")),
     );
-    if (separate) section("未跟踪", untracked);
+    if (separate) section("untracked", untracked);
   }
   return rows;
 }
