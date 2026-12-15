@@ -2,8 +2,7 @@ name: Verify and publish Git Dock
 
 on:
   push:
-    branches: [main]
-    tags: ['v*']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
 permissions:
   contents: read
