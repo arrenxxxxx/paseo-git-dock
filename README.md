@@ -11,10 +11,10 @@
 需要 Paseo 0.21.3 或更高版本，运行 Paseo 服务的主机需能执行 Git。插件与宿主权限相同，请只在可信工作区使用。
 
 ```sh
-paseo plugin add git:arrenxxxxx/paseo-git-dock
+paseo plugin add npm:paseo-git-dock
 ```
 
-npm 首版发布后，也可用 `paseo plugin add npm:paseo-git-dock` 安装正式版。两种安装方式任选其一。
+[npm 正式版](https://www.npmjs.com/package/paseo-git-dock)和 GitHub 开发版任选其一。开发版安装命令为 `paseo plugin add git:arrenxxxxx/paseo-git-dock`。
 
 按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Dock**。可直接打开仓库，也可以打开多个仓库的上一级目录。
 
@@ -79,6 +79,8 @@ npm test
 paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
+
+维护者推送 `v主版本.次版本.修订号` 格式的 Git 标签后，GitHub Actions 会先检查类型、运行测试并检查打包内容，再通过 npm 可信发布上传标签对应的版本。普通分支推送不会发布。
 
 </details>
 

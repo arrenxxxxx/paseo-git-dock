@@ -11,10 +11,10 @@ Switch repositories, stage individual changes, commit and compare branches in Pa
 Use Paseo 0.21.3 or later with Git on the daemon host’s PATH. Plugins run with the host’s permissions. Use trusted workspaces only.
 
 ```sh
-paseo plugin add git:arrenxxxxx/paseo-git-dock
+paseo plugin add npm:paseo-git-dock
 ```
 
-Once the first npm release is available, use `paseo plugin add npm:paseo-git-dock` to install the published version instead.
+Choose either the [npm release](https://www.npmjs.com/package/paseo-git-dock) or the development version. To install the latter, run `paseo plugin add git:arrenxxxxx/paseo-git-dock`.
 
 Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
 
@@ -79,6 +79,8 @@ npm test
 paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
+
+When a maintainer pushes a Git tag in the form `vMAJOR.MINOR.PATCH`, GitHub Actions checks types, runs tests, checks the package contents and publishes the tagged version via npm trusted publishing. Branch pushes never publish.
 
 </details>
 
