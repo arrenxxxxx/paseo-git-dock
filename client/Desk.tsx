@@ -208,8 +208,6 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, open
     [notice, report] = useState(""),
     [failure, fail] = useState(false),
     [journal, record] = useState<string[]>([]);
-  const blocks = useBlockActions(workspaceId, r, !!running, c);
-  const busy = running || (blocks.pending ? t("running") : "");
   const [manual, toggle] = useState(false),
     [checked, check] = useState<string[]>([]),
     [serial, clear] = useState(0);
@@ -244,6 +242,9 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, open
         : mode === "stash" && selectedStash
           ? { mode: "stash", hash: selectedStash.hash }
           : undefined;
+  const comparison = range?.mode === "local" ? range.hash : mode;
+  const blocks = useBlockActions(workspaceId, r, !!running, c, comparison);
+  const busy = running || (blocks.pending ? t("running") : "");
   const log = useQuery({
     queryKey: [...key, "log", tip?.hash, limit, filters],
     queryFn: () => readLog({ ...scope, tip: tip?.hash, limit, filters }),
@@ -303,6 +304,15 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, open
   }
   async function execute({ title, head, current, op }: Confirm) {
     if (busy) return;
+    if (op.kind === "lines") {
+      ask(undefined);
+      if (head !== r.head || current !== r.current) {
+        fail(true);
+        report(t("stale"));
+        return;
+      }
+      return blocks.applyLines(op);
+    }
     lock(title);
     show(undefined);
     ask(undefined);
@@ -529,6 +539,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, open
     <View style={fill}>
       <Strip>
         {narrow && <Btn on={() => setPath("")}>{t("back")}</Btn>}
+        {blocks.controls}
         {mode === "changes" &&
           (conflicted(file) ? (
             <Btn active on={() => show({ kind: "versions", path })}>
@@ -1046,6 +1057,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, open
           )}
         </>
       )}
+      {!file && blocks.controls && <Strip>{blocks.controls}</Strip>}
       {mode === "log" && !focus && (
         <View style={{ ...fill, flex: commit ? 1 : 3, minHeight: 135 }}>{logView}</View>
       )}

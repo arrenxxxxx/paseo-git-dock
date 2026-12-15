@@ -380,5 +380,7 @@
   "stageBlock": "暂存此块",
   "unstageBlock": "取消暂存此块",
   "overwriteBlock": "覆盖工作区此块",
-  "undoBlock": "撤销上一步"
+  "undoBlock": "撤销上一步",
+  "undoAllBlocks": "全部撤销",
+  "undoExpired": "撤销记录已过期，请重试"
 }

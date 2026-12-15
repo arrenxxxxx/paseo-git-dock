@@ -380,5 +380,7 @@
   "stageBlock": "Stage block",
   "unstageBlock": "Unstage block",
   "overwriteBlock": "Overwrite block in working tree",
-  "undoBlock": "Undo last action"
+  "undoBlock": "Undo last action",
+  "undoAllBlocks": "Undo all",
+  "undoExpired": "Undo history expired. Try again."
 }

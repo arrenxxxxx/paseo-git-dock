@@ -380,5 +380,7 @@
   "stageBlock": "Preparar bloque",
   "unstageBlock": "Quitar bloque del índice",
   "overwriteBlock": "Sobrescribir bloque en el árbol de trabajo",
-  "undoBlock": "Deshacer última acción"
+  "undoBlock": "Deshacer última acción",
+  "undoAllBlocks": "Deshacer todo",
+  "undoExpired": "El historial de deshacer ha caducado. Vuelve a intentarlo."
 }

@@ -380,5 +380,7 @@
   "stageBlock": "このブロックをステージ",
   "unstageBlock": "このブロックのステージを解除",
   "overwriteBlock": "作業ツリーのこのブロックを上書き",
-  "undoBlock": "直前の操作を元に戻す"
+  "undoBlock": "直前の操作を元に戻す",
+  "undoAllBlocks": "すべて元に戻す",
+  "undoExpired": "取り消し履歴の期限が切れました。もう一度お試しください。"
 }

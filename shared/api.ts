@@ -199,9 +199,10 @@ const op = z.discriminatedUnion("kind", [
     lines: z.number().int().nonnegative().array().min(1),
     mode: z.enum(["stage", "unstage", "rollback"]),
     block: z.boolean().optional(),
+    previous: str.uuid().optional(),
     base: oid.optional(),
   }),
-  z.object({ kind: z.literal("undoBlock"), token: str.uuid() }),
+  z.object({ kind: z.literal("undoBlock"), token: str.uuid(), all: z.boolean().optional() }),
   z.object({
     kind: z.literal("applyPatch"),
     text: str.min(1).max(4000000),

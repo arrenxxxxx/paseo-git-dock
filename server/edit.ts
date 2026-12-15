@@ -93,6 +93,7 @@ export function selectLines(patch: string, lines: number[], reverse: boolean) {
   return output;
 }
 type Undo = {
+  token: string;
   dir: string;
   head: string;
   current: string;
@@ -100,23 +101,55 @@ type Undo = {
   patch: string;
   reverse: boolean;
   cached: boolean;
+  before: string;
   after: string;
 };
-// Keep inverse patches on the server. A token never authorizes an arbitrary client patch.
-const recent = new Map<string, Undo>();
+// Only the newest token in a comparison can be used. Never evict individual steps.
+const recent = new Map<string, Undo[]>();
 const targetVersion = (dir: string, path: string, cached: boolean) =>
   cached
     ? git(dir, "ls-files", "--stage", "-z", "--", path)
     : git(dir, "hash-object", "--no-filters", "--", path);
 
-export async function undoBlock(dir: string, token: string, repo: Repo) {
-  const last = recent.get(token);
-  if (!last || last.dir !== dir || last.head !== repo.head || last.current !== repo.current ||
-      last.after !== await targetVersion(dir, last.path, last.cached))
-    throw Error("[git-desk:diffChangedRefresh]");
-  const result = await applyPatch(dir, last.patch, !last.reverse, false, last.cached);
+function history(dir: string, token: string, repo: Repo) {
+  const stack = recent.get(token);
+  const last = stack?.at(-1);
+  if (!stack || !last || last.dir !== dir || last.head !== repo.head || last.current !== repo.current)
+    throw Error("[git-desk:undoExpired]");
+  return stack;
+}
+
+export async function undoBlock(dir: string, token: string, repo: Repo, all = false) {
+  const stack = history(dir, token, repo);
+  const steps = stack.slice(all ? 0 : -1).reverse();
+  // Check every target before writing anything, including edits made between two steps.
+  const expected = new Map<string, string>();
+  for (const step of steps) {
+    const key = Number(step.cached) + step.path;
+    const version = expected.get(key) ?? await targetVersion(dir, step.path, step.cached);
+    if (version !== step.after) throw Error("[git-desk:diffChangedRefresh] " + step.path);
+    expected.set(key, step.before);
+  }
+  const applied: Undo[] = [];
+  try {
+    for (const step of steps) {
+      if (steps.length > 1 && step.after !== await targetVersion(dir, step.path, step.cached))
+        throw Error("[git-desk:diffChangedRefresh] " + step.path);
+      await applyPatch(dir, step.patch, !step.reverse, false, step.cached);
+      applied.push(step);
+    }
+  } catch (error) {
+    // Restore completed steps only while their targets still match our own writes.
+    for (const step of applied.reverse()) {
+      if (step.before === await targetVersion(dir, step.path, step.cached))
+        await applyPatch(dir, step.patch, step.reverse, false, step.cached);
+    }
+    throw error;
+  }
   recent.delete(token);
-  return result;
+  stack.length -= steps.length;
+  if (stack.length) recent.set(stack.at(-1)!.token, stack);
+  return "";
 }
 
 export async function lines(dir: string, op: Extract<Operation, { kind: "lines" }>, repo: Repo) {
@@ -128,12 +161,16 @@ export async function lines(dir: string, op: Extract<Operation, { kind: "lines" 
   const reverse = op.mode !== "stage";
   const cached = op.mode !== "rollback";
   const partial = selectLines(patch, op.lines, reverse);
-  const result = await applyPatch(dir, partial, reverse, false, cached);
-  if (!op.block) return result;
+  if (!op.block) return applyPatch(dir, partial, reverse, false, cached);
+  const stack = op.previous ? history(dir, op.previous, repo) : [];
+  const before = await targetVersion(dir, op.path, cached);
+  await applyPatch(dir, partial, reverse, false, cached);
   const token = randomUUID();
   const after = await targetVersion(dir, op.path, cached);
-  if (recent.size >= 8) recent.delete(recent.keys().next().value!);
-  recent.set(token, { dir, head: repo.head, current: repo.current, path: op.path, patch: partial, reverse, cached, after });
+  if (op.previous) recent.delete(op.previous);
+  if (recent.size >= 32) recent.delete(recent.keys().next().value!);
+  stack.push({ token, dir, head: repo.head, current: repo.current, path: op.path, patch: partial, reverse, cached, before, after });
+  recent.set(token, stack);
   return token;
 }
 export async function resolveConflict(dir: string, op: Extract<Operation, { kind: "resolve" }>) {

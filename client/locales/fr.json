@@ -380,5 +380,7 @@
   "stageBlock": "Indexer ce bloc",
   "unstageBlock": "Désindexer ce bloc",
   "overwriteBlock": "Écraser ce bloc dans la copie de travail",
-  "undoBlock": "Annuler la dernière action"
+  "undoBlock": "Annuler la dernière action",
+  "undoAllBlocks": "Tout annuler",
+  "undoExpired": "Historique expiré. Réessayez."
 }

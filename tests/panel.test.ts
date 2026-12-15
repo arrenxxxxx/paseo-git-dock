@@ -394,8 +394,23 @@ for (const compact of [false, true])
       await tick();
       assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.mode, "rollback");
       assert.equal(ui.root.findAllByType("Modal").length, 0);
+      assert(label(ui.root).indexOf("撤销上一步") < label(ui.root).indexOf("after"));
+      await click("选择块");
+      await click("暂存所选");
+      const previous = calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op;
+      assert.equal(previous.previous, "ok");
+      assert.equal(previous.block, true);
+      assert(label(ui.root).includes("全部撤销 (2)"));
       await click("撤销上一步");
       assert.equal(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op.kind, "undoBlock");
+      assert(label(ui.root).includes("撤销上一步"));
+      await act(async () => ui.root.findByProps({ accessibilityLabel: "暂存此块" }).props.onPress());
+      await tick();
+      await click("全部撤销");
+      assert.deepEqual(calls.filter(([m]) => m === "desk.run").at(-1)?.[1].op, {
+        kind: "undoBlock", token: "ok", all: true,
+      });
+      assert(!label(ui.root).includes("撤销上一步"));
     } finally {
       await act(async () => ui?.unmount());
       client.clear();

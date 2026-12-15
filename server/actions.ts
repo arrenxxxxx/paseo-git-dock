@@ -130,7 +130,7 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
     case "lines":
       return lines(dir, op, s);
     case "undoBlock":
-      return undoBlock(dir, op.token, s);
+      return undoBlock(dir, op.token, s, op.all);
     case "resolve":
       return resolveConflict(dir, op);
     case "unresolve":

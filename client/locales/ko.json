@@ -380,5 +380,7 @@
   "stageBlock": "이 블록 스테이징",
   "unstageBlock": "이 블록 스테이징 취소",
   "overwriteBlock": "작업 트리의 이 블록 덮어쓰기",
-  "undoBlock": "마지막 작업 실행 취소"
+  "undoBlock": "마지막 작업 실행 취소",
+  "undoAllBlocks": "모두 실행 취소",
+  "undoExpired": "실행 취소 기록이 만료되었습니다. 다시 시도하세요."
 }

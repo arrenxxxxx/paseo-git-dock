@@ -6,6 +6,8 @@ import { conflicted } from "./file-tree";
 import { useLabels } from "./i18n";
 import { Bar, Btn, Label, type useColors } from "./ui";
 
+type Lines = Extract<Operation, { kind: "lines" }>;
+type Step = { token: string; action: Action; path: string };
 type Action = "stageBlock" | "unstageBlock" | "overwriteBlock";
 export type Arrows = {
   left?: Action;
@@ -19,6 +21,7 @@ export function useBlockActions(
   repo: Repo | undefined,
   disabled: boolean,
   colors: ReturnType<typeof useColors>,
+  comparison: string,
 ) {
   const { t, feedback } = useLabels();
   const send = useRpc(run);
@@ -26,22 +29,33 @@ export function useBlockActions(
   const lock = useRef(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [undo, setUndo] = useState<{ token: string; action: Action; path: string }>();
+  const [histories, setHistories] = useState<Record<string, Step[]>>({});
+  const [dismissed, dismiss] = useState<string>();
+  const key = JSON.stringify([repo?.repo, repo?.current, repo?.head, comparison]);
+  const stack = histories[key] ?? [];
+  const undo = stack.at(-1);
+  const paths = new Set(stack.map((item) => item.path));
 
-  async function execute(
-    op: Extract<Operation, { kind: "lines" | "undoBlock" }>,
-    action: Action,
-    path: string,
-  ) {
+  async function execute(op: Lines | Extract<Operation, { kind: "undoBlock" }>) {
     if (!repo || disabled || lock.current) return;
     lock.current = true;
     setPending(true);
     setError("");
+    dismiss(undefined);
+    const affected = op.kind === "lines" ? [op.path] : op.all ? [...paths] : [undo!.path];
     const { repo: id, head, current } = repo;
     try {
       const token = await send({ workspaceId, repo: id, head, current, op });
-      setUndo(op.kind === "lines" ? { token, action, path } : undefined);
+      let next: Step[];
+      if (op.kind === "lines") {
+        const action =
+          op.mode === "stage" ? "stageBlock" : op.mode === "unstage" ? "unstageBlock" : "overwriteBlock";
+        next = [...stack, { token, action, path: op.path }];
+      } else next = op.all ? [] : stack.slice(0, -1);
+      setHistories((all) => ({ ...all, [key]: next }));
     } catch (e) {
+      if (String(e).includes("[git-desk:undoExpired]"))
+        setHistories((all) => ({ ...all, [key]: [] }));
       setError(feedback(String(e)));
     } finally {
       // Refetch in place so the list keeps its scroll offset and the current view mode.
@@ -51,16 +65,27 @@ export function useBlockActions(
           if (key === "git-desk") return true;
           if (key === "git-desk-tab") {
             const tab = target as { repo: string; path: string; side: string };
-            return tab.repo === id && tab.path === path && ["staged", "working", "local"].includes(tab.side);
+            return (
+              tab.repo === id &&
+              affected.includes(tab.path) &&
+              ["staged", "working", "local"].includes(tab.side)
+            );
           }
           if (key !== "git-desk-data" || target !== id) return false;
           const local = (range as Range | undefined)?.mode === "local";
-          return (kind === "paths" && local) || (kind === "diff" && file === path && (!range || local));
+          return (
+            (kind === "paths" && local) ||
+            (kind === "diff" && typeof file === "string" && affected.includes(file) && (!range || local))
+          );
         },
       });
       setPending(false);
       lock.current = false;
     }
+  }
+
+  function applyLines(op: Lines) {
+    return execute({ ...op, block: true, previous: undo?.token });
   }
 
   function arrows(
@@ -78,38 +103,58 @@ export function useBlockActions(
       right: indexed ? "unstageBlock" : "overwriteBlock",
       disabled: pending || disabled,
       press: (action, lines) =>
-        void execute(
-          {
-            kind: "lines",
-            block: true,
-            path,
-            version: patch.version,
-            lines,
-            mode: action === "stageBlock" ? "stage" : action === "unstageBlock" ? "unstage" : "rollback",
-            base: range?.hash,
-          },
-          action,
+        void applyLines({
+          kind: "lines",
           path,
-        ),
+          version: patch.version,
+          lines,
+          mode: action === "stageBlock" ? "stage" : action === "unstageBlock" ? "unstage" : "rollback",
+          base: range?.hash,
+        }),
     };
   }
 
-  const bar = (error || undo || pending) && (
+  const undoOne = undo && (
+    <Btn
+      icon="Undo2"
+      disabled={disabled || pending}
+      on={() => void execute({ kind: "undoBlock", token: undo.token })}
+    >
+      {t("undoBlock")}
+    </Btn>
+  );
+  const controls = undo && (
+    <>
+      {undoOne}
+      {stack.length > 1 && (
+        <Btn
+          icon="RotateCcw"
+          disabled={disabled || pending}
+          on={() => void execute({ kind: "undoBlock", token: undo.token, all: true })}
+        >
+          {t("undoAllBlocks")} ({stack.length})
+          {paths.size > 1 ? " · " + t("filesCount") + " " + paths.size : ""}
+        </Btn>
+      )}
+    </>
+  );
+  const bar = (error || pending || (undo && dismissed !== undo.token)) && (
     <Bar>
       <Label grow color={error ? colors.statusDanger : colors.foregroundMuted}>
         {pending ? t("running") + "…" : error || (undo && t(undo.action) + " ✓ · " + undo.path)}
       </Label>
-      {undo && !error && (
+      {!error && undoOne}
+      {!pending && (
         <Btn
-          icon="Undo2"
-          disabled={disabled || pending}
-          on={() => void execute({ kind: "undoBlock", token: undo.token }, undo.action, undo.path)}
+          on={() => {
+            setError("");
+            dismiss(undo?.token);
+          }}
         >
-          {t("undoBlock")}
+          ×
         </Btn>
       )}
-      {!pending && <Btn on={() => (error ? setError("") : setUndo(undefined))}>×</Btn>}
     </Bar>
   );
-  return { arrows, bar, pending };
+  return { arrows, applyLines, controls, bar, pending };
 }

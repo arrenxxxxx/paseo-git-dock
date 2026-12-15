@@ -350,7 +350,7 @@ test("block arrows stage, unstage, overwrite and undo only the clicked edit", as
   assert.equal(await read(), after);
   await undo(staged);
   assert.equal(await index(), before);
-  await assert.rejects(undo(staged), /diffChangedRefresh/);
+  await assert.rejects(undo(staged), /undoExpired/);
   await block("stage", first);
   const unstaged = await block("unstage", first);
   assert.equal(await index(), before);
@@ -367,4 +367,46 @@ test("block arrows stage, unstage, overwrite and undo only the clicked edit", as
   await write(file, "later\n");
   await assert.rejects(undo(overwritten), /diffChangedRefresh/);
   assert.equal(await read(), "later\n");
+});
+
+test("comparison undo keeps the full stack and preflights all files before undoing", async (t) => {
+  const { dir, file, write, g, act } = await setup(t);
+  const other = "other.txt";
+  await write(other, "original\n");
+  await g("add", file, other);
+  await g("commit", "-m", "start");
+  await write(file, "already staged\n");
+  await g("add", file);
+  await write(file, "working\n");
+  await write(other, "local\n");
+  const read = (path: string) => readFile(join(dir, path), "utf8");
+  async function edit(path: string, mode: "rollback" | "stage" | "unstage", previous?: string) {
+    const patch = await diff(dir, path, mode === "unstage");
+    const lines = patch.split("\n").flatMap((line, i) => /^[+-]/.test(line) && !/^(---|\+\+\+)/.test(line) ? [i] : []);
+    return act({ kind: "lines", path, mode, version: digest(patch), lines, block: true, previous });
+  }
+  const first = await edit(other, "rollback");
+  let top = await edit(file, "stage", first);
+  await assert.rejects(act({ kind: "undoBlock", token: first }), /undoExpired/);
+  for (let i = 0; i < 5; i++) {
+    top = await edit(file, "unstage", top);
+    top = await edit(file, "stage", top);
+  }
+  const next = await edit(file, "unstage", top);
+  const last = await edit(file, "rollback", next);
+  assert.equal(await read(file), "base\n");
+  await act({ kind: "undoBlock", token: last });
+  assert.equal(await read(file), "working\n");
+  await act({ kind: "undoBlock", token: next });
+  assert.equal(await g("show", ":" + file), "working\n");
+  await write(other, "external\n");
+  await assert.rejects(act({ kind: "undoBlock", token: top, all: true }), /diffChangedRefresh/);
+  assert.equal(await read(other), "external\n");
+  assert.equal(await g("show", ":" + file), "working\n");
+  await write(other, "original\n");
+  await act({ kind: "undoBlock", token: top, all: true });
+  assert.equal(await read(other), "local\n");
+  assert.equal(await read(file), "working\n");
+  assert.equal(await g("show", ":" + file), "already staged\n");
+  await assert.rejects(act({ kind: "undoBlock", token: top }), /undoExpired/);
 });

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { patch, scan, type Range } from "../shared/api";
 import { useBlockActions } from "./BlockActions";
 import { Diff } from "./Diff";
-import { Theme, Bar, Btn, Label, Note, fill } from "./ui";
+import { Theme, Bar, Strip, Btn, Label, Note, fill } from "./ui";
 
 // Paseo restores tab parameters as a flat record. Keep hashes rather than mutable branch names.
 export const diffParams = z.object({
@@ -52,7 +52,7 @@ export function DiffTab({
     retry: false,
     refetchOnWindowFocus: false,
   });
-  const blocks = useBlockActions(workspaceId, repos.data?.find((r) => r.repo === repo), false, theme.colors);
+  const blocks = useBlockActions(workspaceId, repos.data?.find((r) => r.repo === repo), false, theme.colors, JSON.stringify(params));
   const [width, setWidth] = useState(0);
   const { setTitle } = tab;
   useEffect(() => {
@@ -94,6 +94,7 @@ export function DiffTab({
             {t("refresh")}
           </Btn>
         </Bar>
+        {editable && blocks.controls && <Strip>{blocks.controls}</Strip>}
         {result.error ? (
           <Note error>{result.error.message}</Note>
         ) : result.data ? (

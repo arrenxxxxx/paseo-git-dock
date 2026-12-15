@@ -380,5 +380,7 @@
   "stageBlock": "Preparar bloco",
   "unstageBlock": "Remover bloco do índice",
   "overwriteBlock": "Sobrescrever bloco na árvore de trabalho",
-  "undoBlock": "Desfazer última ação"
+  "undoBlock": "Desfazer última ação",
+  "undoAllBlocks": "Desfazer tudo",
+  "undoExpired": "O histórico de desfazer expirou. Tente novamente."
 }
