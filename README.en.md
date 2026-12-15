@@ -88,7 +88,7 @@ paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
 
-Only tags matching `vMAJOR.MINOR.PATCH` (for example, `v0.2.0`) trigger the release workflow. GitHub Actions checks types, runs tests, checks the package contents and publishes the tagged version via npm trusted publishing. Run checks locally before pushing to `main` or any other branch.
+Pushes to `main` run type checks, tests and a package dry run. Pushing a `vMAJOR.MINOR.PATCH` tag (for example, `v0.2.0`) runs the same checks and, if they pass, publishes the tagged version via npm trusted publishing.
 
 </details>
 

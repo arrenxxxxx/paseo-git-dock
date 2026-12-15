@@ -88,7 +88,7 @@ paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
 
-只有推送 `v主版本.次版本.修订号` 格式的标签（如 `v0.2.0`）才会触发发布工作流。GitHub Actions 会先检查类型、运行测试并检查打包内容，再通过 npm 可信发布上传对应版本。推送到 `main` 等分支时，请在本地完成验证。
+推送到 `main` 时，GitHub Actions 会检查类型、运行测试并检查打包内容。推送 `v主版本.次版本.修订号` 格式的标签（如 `v0.2.0`）时，会执行相同的检查。检查通过后，工作流会使用 npm 可信发布上传对应版本。
 
 </details>
 
