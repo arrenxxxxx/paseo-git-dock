@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="258" viewBox="0 0 1100 258" role="img">
+<title>Unstaged changes · Where each arrow writes</title>
+<rect x="0" y="0" width="1100" height="258" rx="14" fill="#171B22" stroke="none"/>
+<text x="550" y="39" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="23" font-weight="600" fill="#EBEFF5" text-anchor="middle">One change. Which value should stay?</text>
+<rect x="22" y="60" width="521" height="177" rx="10" fill="#212630" stroke="#394353"/>
+<text x="283" y="94" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="20" font-weight="600" fill="#6FDCB5" text-anchor="middle">Stage block</text>
+<text x="137" y="127" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="400" fill="#ABB8C9" text-anchor="middle">Staging area</text>
+<rect x="56" y="139" width="162" height="38" rx="6" fill="#171B22" stroke="none"/>
+<text x="137" y="165" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="400" fill="#EBEFF5" text-anchor="middle">max: 10</text>
+<text x="428" y="127" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="400" fill="#ABB8C9" text-anchor="middle">Working tree</text>
+<rect x="347" y="139" width="162" height="38" rx="6" fill="#171B22" stroke="none"/>
+<text x="428" y="165" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="400" fill="#EBEFF5" text-anchor="middle">max: 20</text>
+<path d="M333 158h-101m9 -9l-9 9l9 9" stroke="#6FDCB5" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" fill="none"/>
+<text x="283" y="212" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="400" fill="#EBEFF5" text-anchor="middle">Result  ·  Both sides keep 20</text>
+<rect x="557" y="60" width="521" height="177" rx="10" fill="#212630" stroke="#394353"/>
+<text x="818" y="94" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="20" font-weight="600" fill="#FFA49E" text-anchor="middle">Overwrite block in working tree</text>
+<text x="672" y="127" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="400" fill="#ABB8C9" text-anchor="middle">Staging area</text>
+<rect x="591" y="139" width="162" height="38" rx="6" fill="#171B22" stroke="none"/>
+<text x="672" y="165" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="400" fill="#EBEFF5" text-anchor="middle">max: 10</text>
+<text x="963" y="127" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="400" fill="#ABB8C9" text-anchor="middle">Working tree</text>
+<rect x="882" y="139" width="162" height="38" rx="6" fill="#171B22" stroke="none"/>
+<text x="963" y="165" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="19" font-weight="400" fill="#EBEFF5" text-anchor="middle">max: 20</text>
+<path d="M767 158h101m-9 -9l9 9l-9 9" stroke="#FFA49E" stroke-linejoin="round" stroke-linecap="round" stroke-width="2" fill="none"/>
+<text x="818" y="212" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="400" fill="#EBEFF5" text-anchor="middle">Result  ·  Both sides keep 10</text>
+</svg>

@@ -1,11 +1,11 @@
 # Git Desk
 
-A Git tool window for Paseo with a Simplified Chinese interface. Select a repository, inspect local changes, browse a commit graph or compare branches and individual revisions. Register it in the workspace or Explorer.
+Git Desk adds a Git tool window and dedicated diff tabs to Paseo workspaces and Explorer. It follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
 
-Git Desk checks the workspace root and its immediate child directories for Git worktrees. Each Git command runs in the selected repository. Comparisons use either two committed snapshots or the common ancestor and the right revision. Use Refresh to reload after external edits.
+Choose a repository, review changes, stage files or selected lines, commit, browse the log, compare revisions and inspect file history. The branch menu provides checkout, merge, rebase and tag actions. The panel also supports remotes, worktrees, stashes, patches and text conflict resolution. Open the console for operation results.
 
-Requires Paseo 0.21.3 or later, Git on the daemon PATH and a trusted workspace. Developed on Linux. Git identity and an existing noninteractive credential helper or SSH agent are needed for commits and remote operations respectively.
+Requires Paseo 0.21.3 or later, Git on the daemon PATH and a trusted workspace. Developed on Linux with Git 2.53. Configure Git identity, signing and noninteractive credentials on the host. Discovery covers the workspace root and immediate child directories.
 
-Reads local Git data and file patches. Explicit actions can change files, staging, branches, tags and history, run configured Git hooks and contact remotes. Plus and minus actions stage and unstage files immediately. Partially staged files appear in both groups. Commits include the entire index. There is no plugin telemetry. No automatic fetching. The host Git configuration and hooks still apply.
+The plugin reads local Git history, configuration and files. Explicit actions can change files, staging, refs, repositories and published history, run configured hooks or contact remotes. Fetch, staging and diff arrows take effect immediately. Use Undo last action or Undo all above the diff for arrow and selected-line actions within the current comparison. Each diff tab tracks its own session history. Whole-file actions and commits are excluded. Commit uses the entire index by default. File selection commits whole selected files including unstaged changes. Shelves use labeled Git stashes. No telemetry or automatic fetch.
 
-Discovery is one level deep. Renames appear as deletion and addition. The viewer displays patch context, with no binary viewer or three-way conflict editor. Commands are capped at 120 seconds and 8 MiB of output per stream.
+Interactive rebase is limited to linear ranges within the last 500 commits. Text merge editing is limited to regular files up to 4 MB. Renames appear as deletion and addition. Each command is capped at 120 seconds and 8 MiB per output stream.

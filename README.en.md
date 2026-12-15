@@ -1,0 +1,83 @@
+# Git Desk for Paseo
+
+[简体中文](README.md) · **English** · [MIT](LICENSE)
+
+Switch repositories, stage individual changes, commit and compare branches in Paseo. Open Git Desk in a workspace or in Explorer.
+
+![Git Desk illustration with the file tree and commit box on the left, a split diff and undo controls on the right](docs/images/workspace-en.svg)
+
+## Install
+
+Use Paseo 0.21.3 or later with Git on the daemon host’s PATH. Plugins run with the host’s permissions. Use trusted workspaces only.
+
+```sh
+paseo plugin add git:arrenxxxxx/paseo-git-desk
+```
+
+Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Desk**. Open a repository or the parent folder of several repositories.
+
+## Choose which changes to keep
+
+Click a file to preview it. Right-click or long-press and choose **Show diff** for a separate tab. Here’s how the **Unstaged** view works.
+
+![The staging area has 10 and the working tree has 20. The left arrow keeps 20 on both sides. The right arrow keeps 10 on both sides.](docs/images/arrows-en.svg)
+
+**Arrows take effect immediately.** Click line numbers to work on individual lines. In **Staged**, **→** unstages a block and leaves the working tree intact.
+
+- Click **Undo last action** repeatedly to step back. After two actions, **Undo all** appears at the top.
+- The main panel tracks arrow and line actions across files in the same repository and comparison. Each separate diff tab has its own history. Whole-file actions and commits are excluded.
+- **Commit** uses the staging area by default. **Select files** commits each checked file in full, including unstaged changes.
+
+## Compare branches
+
+Choose two revisions under **Compare** without checking either out. **Compare tips** shows how the branches differ today. **From merge base** shows what changed on the right branch since it diverged.
+
+![Compare tips uses the latest main and topic commits. From merge base compares their common ancestor with the latest topic commit.](docs/images/compare-en.svg)
+
+Comparisons between historical revisions are read-only. Choose **Local worktree** to copy a block from the left revision into your working tree with **→**.
+
+## Diff colors
+
+Open **Diff colors** to follow Paseo or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, preview the change and save it on this device.
+
+![Light and dark presets for deleted, modified and added lines with inline highlights](docs/images/colors-en.svg)
+
+<details>
+<summary>Shortcuts, more tools and languages</summary>
+
+| Branches | Push | Pull | Log | Changes |
+| --- | --- | --- | --- | --- |
+| Ctrl + Shift + B | Ctrl + Shift + K | Ctrl + T | Alt + 9 | Alt + 0 |
+
+Use ⌘ instead of Ctrl on macOS. Customize shortcuts in Paseo settings.
+
+- **Branch name** opens checkout, merge, rebase, upstream and tag actions. **More** manages remotes, worktrees, patches and ignore rules.
+- **Log** filters by author, date and path. Right-click a commit to cherry-pick, revert, reset or start an interactive rebase.
+- **Stash** saves and restores individual files. Shelves are Git stashes labeled `[Shelf]`. Clearing stashes also removes shelves.
+- **Conflicts** let you accept either side or edit the merge result. Regular diffs do not accept direct text edits.
+
+The interface follows Paseo’s language setting for Simplified Chinese, English, Spanish, French, Japanese, Korean, Brazilian Portuguese, Russian and Arabic. Git output, paths and commit messages retain their original text.
+
+</details>
+
+<details>
+<summary>Limits and local development</summary>
+
+- Discovery covers the workspace root and immediate child directories. Each repository is independent. Git uses the host’s credentials, SSH agent, signing setup, filters and hooks. No telemetry or automatic fetch.
+- Arrows work on changes to tracked text files. Undo history is session-only and clears on reload. Undo all checks the affected targets first and stops if their content changed externally. Refresh after external edits.
+- Renames appear as deletions and additions. Conflict editing supports regular text files up to 4 MB. Interactive rebase supports linear ranges within the last 500 commits. Coordinate with collaborators before rewriting published history.
+- Commands time out after 120 seconds with an 8 MiB limit per output stream. Check the console if a multi-step operation fails.
+
+Developed with Node.js 24, npm, Linux and Git 2.53. Tests use temporary repositories.
+
+```sh
+npm ci --ignore-scripts
+npm run typecheck
+npm test
+paseo plugin install "$PWD"
+paseo plugin reload git-desk
+```
+
+</details>
+
+Git Desk is an independent community project inspired by the Git tool window in IntelliJ IDEA. It is unaffiliated with JetBrains.
