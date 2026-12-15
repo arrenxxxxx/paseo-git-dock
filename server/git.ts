@@ -1,16 +1,20 @@
+import { logArgs } from "../shared/log";
 import { execCommand } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, join, dirname } from "node:path";
 import type { Branch, Entry, Range, Repo } from "../shared/api";
 
-export async function git(cwd: string, ...args: string[]) {
+export const git = (cwd: string, ...args: string[]) => gitEnv(cwd, {}, ...args);
+export const redact = (s: string) => s.replace(/(https?:\/\/)[^/\s]+@/g, "$1***@");
+export async function gitEnv(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) {
   try {
     const { stdout, stderr } = await execCommand(
       "git",
       [
         "--no-optional-locks",
-        "--literal-pathspecs",
+        // stash push internally passes its own pathspec magic to clean.
+        ...(args[0] === "stash" && args[1] === "push" ? [] : ["--literal-pathspecs"]),
         "-c",
         "core.quotePath=false",
         "-c",
@@ -28,12 +32,18 @@ export async function git(cwd: string, ...args: string[]) {
           GIT_EDITOR: "true",
           GIT_MERGE_AUTOEDIT: "no",
           LC_ALL: "C",
+          ...env,
         },
       },
     );
-    return stdout || (["fetch", "pull", "push", "switch"].includes(args[0]) ? stderr : "");
+    return ["fetch", "pull", "push", "switch", "clone"].includes(args[0]) ? redact(stdout + stderr) : stdout;
   } catch (e) {
-    const err = e as { code?: number; stdout?: string; stderr?: string; message: string };
+    const err = e as {
+      code?: number;
+      stdout?: string;
+      stderr?: string;
+      message: string;
+    };
     if (args.includes("--no-index") && err.code === 1 && err.stdout) return err.stdout;
     throw new Error(
       (err.stderr || err.message)
@@ -145,7 +155,7 @@ export async function branches(dir: string): Promise<Branch[]> {
     dir,
     "for-each-ref",
     "--sort=-committerdate",
-    "--format=%(refname)%09%(objectname)%09%(upstream:short)%09%(symref)",
+    "--format=%(refname)%09%(objectname)%09%(*objectname)%09%(upstream:short)%09%(symref)",
     "refs/heads",
     "refs/remotes",
     "refs/tags",
@@ -154,50 +164,105 @@ export async function branches(dir: string): Promise<Branch[]> {
     .split("\n")
     .filter(Boolean)
     .flatMap((line) => {
-      const [ref, hash, upstream, sym] = line.split("\t");
-      return sym ? [] : [{ ref, name: ref.replace(/^refs\/(heads|remotes|tags)\//, ""), hash, upstream }];
+      const [ref, object, peeled, upstream, sym] = line.split("\t");
+      return sym
+        ? []
+        : [
+            {
+              ref,
+              name: ref.replace(/^refs\/(heads|remotes|tags)\//, ""),
+              hash: peeled || object,
+              upstream,
+            },
+          ];
     });
 }
-export async function references(dir: string) {
-  const [list, raw] = await Promise.all([branches(dir), git(dir, "stash", "list", "--format=%H%x09%gs")]);
+export async function worktrees(dir: string, root: string) {
+  const raw = await git(dir, "worktree", "list", "--porcelain", "-z");
+  return raw
+    .split("\0\0")
+    .filter(Boolean)
+    .map((row, i) => {
+      const parts = row.split("\0");
+      const get = (key: string) => parts.find((l) => l.startsWith(key + " "))?.slice(key.length + 1) ?? "";
+      const path = get("worktree");
+      return {
+        path,
+        name: basename(path),
+        repo: path === root ? "." : dirname(path) === root ? basename(path) : undefined,
+        branch: get("branch").replace(/^refs\/heads\//, ""),
+        hash: get("HEAD"),
+        removable:
+          i > 0 && dirname(path) === root && path !== dir && !parts.some((l) => l.startsWith("locked")),
+      };
+    });
+}
+export async function references(dir: string, root = dirname(dir)) {
+  const [list, raw, remoteList, trees, shallow, merged] = await Promise.all([
+    branches(dir),
+    git(dir, "stash", "list", "--format=%H%x09%gs"),
+    git(dir, "remote", "-v"),
+    worktrees(dir, root),
+    git(dir, "rev-parse", "--is-shallow-repository"),
+    git(dir, "branch", "--format=%(refname)", "--merged", "HEAD").catch(() => ""),
+  ]);
+  const mergedRefs = new Set(merged.split("\n"));
+  const remotes = remoteList.split("\n").flatMap((l) => {
+    const m = /^(.*?)\t(.*) \(fetch\)$/.exec(l);
+    return m ? [{ name: m[1], url: redact(m[2]) }] : [];
+  });
   return {
-    branches: list,
+    branches: list.map((b) => ({ ...b, merged: mergedRefs.has(b.ref) })),
+    remotes,
+    trees,
+    shallow: shallow.trim() === "true",
     stashes: raw
       .trim()
       .split("\n")
       .filter(Boolean)
-      .map((line) => ({ hash: line.split("\t")[0], title: line.slice(line.indexOf("\t") + 1) })),
+      .map((line) => ({
+        hash: line.split("\t")[0],
+        title: line.slice(line.indexOf("\t") + 1),
+      })),
   };
 }
-export async function history(dir: string, limit: number, tip?: string, exclude?: string) {
-  return git(
-    dir,
-    "log",
-    "--graph",
-    "--date-order",
-    "--decorate=short",
-    "--format=%x1f%H%x1f%as%x1f%an%x1f%D%x1f%s",
-    "-n",
-    String(limit),
-    ...(tip ? [tip] : ["--exclude=refs/stash", "--all"]),
-    ...(exclude ? ["^" + exclude] : []),
-    "--",
-  );
+export async function history(dir: string, ...params: Parameters<typeof logArgs>) {
+  return git(dir, ...logArgs(...params));
 }
-function diffArgs(range: Range) {
+export function diffArgs(range: Range) {
+  if (range.mode === "local") return ["diff", range.hash];
+  if (range.mode === "stash") return ["stash", "show", "--include-untracked", range.hash];
   return range.mode === "commit"
     ? ["show", "--format=", "--root", "--diff-merges=first-parent", range.hash]
     : ["diff", range.left + (range.fork ? "..." : "..") + range.right];
 }
-const plain = ["--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
+export const plain = ["--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
 export async function changes(dir: string, range: Range) {
-  const data = records(await git(dir, ...diffArgs(range), ...plain, "--name-status", "-z", "--"));
+  const data = records(
+    await git(
+      dir,
+      ...diffArgs(range),
+      ...plain,
+      "--name-status",
+      "-z",
+      ...(range.mode === "stash" ? [] : ["--"]),
+    ),
+  );
   const out: Entry[] = [];
   for (let i = 0; i < data.length; i += 2) out.push({ status: data[i], path: data[i + 1] });
   return out;
 }
 export async function diff(dir: string, path: string, staged: boolean, range?: Range) {
-  const args = range ? diffArgs(range) : ["diff", ...(staged ? ["--cached"] : [])];
+  if (
+    range?.mode === "stash" &&
+    (await git(dir, "ls-tree", "-z", range.hash + "^3", "--", path).catch(() => ""))
+  )
+    return git(dir, "show", "--format=", "--root", range.hash + "^3", ...plain, "--", path);
+  const args = range
+    ? range.mode === "stash"
+      ? ["diff", range.hash + "^1", range.hash]
+      : diffArgs(range)
+    : ["diff", ...(staged ? ["--cached"] : [])];
   if (
     !range &&
     !staged &&

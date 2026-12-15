@@ -65,11 +65,11 @@ test("workspace scope, unborn branch, untracked, partial staging and stale resto
   assert.match(await diff(dir, file, true), /\+second/);
   const version = digest(await diff(dir, file, false));
   await write(file, "fourth\n");
-  await assert.rejects(act({ kind: "restore", path: file, version }), /changed/);
+  await assert.rejects(act({ kind: "restore", path: file, version }), /stale/);
   await act({ kind: "restore", path: file, version: digest(await diff(dir, file, false)) });
   assert.equal(await readFile(join(dir, file), "utf8"), "second\n");
   await act({ kind: "unstage", paths: [file] });
-  await assert.rejects(act({ kind: "commit", message: "oops", index: old }), /changed/);
+  await assert.rejects(act({ kind: "commit", message: "oops", index: old }), /stale/);
   assert.equal(await g("diff", "--cached", "--name-only"), "");
 });
 test("divergent tips vs merge base, log graph, linked worktree, merge and delete", async (t) => {
@@ -148,4 +148,223 @@ test("rebase conflict, abort and compare unique history", async (t) => {
   assert.equal((await state()).operation, "rebase");
   await act({ kind: "abort", operation: "rebase" });
   assert.equal((await state()).head, main);
+});
+
+import { inspect, versions, create } from "../server/inspect";
+import { refs as refsRpc, create as createRpc } from "../shared/api";
+test("partial lines, inverse patch, version check and selective commit", async (t) => {
+  const { dir, file, write, g, act, state } = await setup(t);
+  await write(file, "one\ntwo\nthree\n");
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  await write(file, "one\nfirst\nsecond\ntwo\nthree\n");
+  const patch = await diff(dir, file, false);
+  const row = patch.split("\n").indexOf("+first");
+  await act({ kind: "lines", mode: "stage", path: file, version: digest(patch), lines: [row] });
+  assert.equal(await g("show", ":" + file), "one\nfirst\ntwo\nthree\n");
+  await assert.rejects(
+    act({ kind: "lines", mode: "stage", path: file, version: digest(patch), lines: [row] }),
+  );
+  const staged = await diff(dir, file, true);
+  await act({
+    kind: "lines",
+    mode: "unstage",
+    path: file,
+    version: digest(staged),
+    lines: [staged.split("\n").indexOf("+first")],
+  });
+  assert.equal(await g("diff", "--cached"), "");
+  await act({ kind: "lines", mode: "rollback", path: file, version: digest(patch), lines: [row] });
+  assert.equal(await readFile(join(dir, file), "utf8"), "one\nsecond\ntwo\nthree\n");
+  const text = await inspect(dir, { kind: "export", path: file });
+  await act({ kind: "applyPatch", text, reverse: true });
+  await inspect(dir, { kind: "checkPatch", text, reverse: false });
+  await act({ kind: "applyPatch", text, reverse: false });
+  await g("add", ".");
+  await write("only.txt", "new");
+  await act({ kind: "commit", index: (await state()).index, message: "chosen", only: ["only.txt"] });
+  assert.equal(await g("show", "HEAD:" + file), "one\ntwo\nthree\n");
+  assert.equal(await g("show", "HEAD:only.txt"), "new");
+  assert.match(await g("diff", "--cached"), /second/);
+});
+
+test("stash preview includes new files, pop, branch and worktree lifecycle", async (t) => {
+  const { root, dir, g, write, act, state, file } = await setup(t);
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  const hash = (await state()).head;
+  await act({ kind: "worktreeAdd", folder: "linked", name: "linked", hash });
+  const refs = refsRpc.output.parse(await references(dir, root));
+  assert(refs.trees.find((x) => x.name === "linked")?.removable);
+  await act({ kind: "worktreeRemove", folder: "linked", hash });
+  await act({ kind: "cleanup", refs: ["refs/heads/linked"] });
+  await write("more", "extra\n");
+  await write(file, "local\n");
+  await act({ kind: "stash", message: "save" });
+  const stash = (await references(dir)).stashes[0];
+  const range = { mode: "stash" as const, hash: stash.hash };
+  assert.equal((await changes(dir, range)).length, 2);
+  assert.match(await diff(dir, "more", false, range), /extra/);
+  await act({ kind: "pop", hash: stash.hash });
+  assert.equal(await readFile(join(dir, "more"), "utf8"), "extra\n");
+  assert.equal((await references(dir)).stashes.length, 0);
+  await act({ kind: "ignore", path: "more", local: true });
+  assert.match(await inspect(dir, { kind: "ignored" }), /more/);
+  await act({ kind: "addIgnored", path: "more" });
+  assert.match(await inspect(dir, { kind: "tree", hash }), /中文/);
+});
+
+test("conflict stages, stale editor and manual resolution", async (t) => {
+  const { dir, g, file, write, act, state } = await setup(t);
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  await g("switch", "-c", "side");
+  await write(file, "theirs\n");
+  await g("commit", "-am", "theirs");
+  await g("switch", "main");
+  await write(file, "ours\n");
+  await g("commit", "-am", "ours");
+  await assert.rejects(act({ kind: "merge", ref: "refs/heads/side" }));
+  const v = await versions(dir, file);
+  assert.deepEqual([v.base, v.ours, v.theirs], ["base\n", "ours\n", "theirs\n"]);
+  await write(file, "manual\n");
+  await assert.rejects(act({ kind: "resolve", path: file, version: v.version, side: "theirs" }));
+  await act({
+    kind: "resolve",
+    path: file,
+    version: (await versions(dir, file)).version,
+    side: "edited",
+    text: "both\n",
+  });
+  await act({ kind: "continue", operation: "merge" });
+  assert.equal((await state()).operation, undefined);
+  assert.equal(await g("show", "HEAD:" + file), "both\n");
+});
+
+test("interactive rebase, reword, fixup, undo, log filters and amend", async (t) => {
+  const { dir, g, file, write, act, state } = await setup(t);
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  await write(file, "a\n");
+  await g("commit", "-am", "first");
+  const start = (await state()).head;
+  await write(file, "b\n");
+  await g("commit", "-am", "second");
+  const end = (await state()).head;
+  await assert.rejects(act({ kind: "rewrite", start, steps: [{ action: "drop", hash: start }] }));
+  await act({
+    kind: "rewrite",
+    start,
+    steps: [
+      { action: "reword", hash: start },
+      { action: "fixup", hash: end },
+    ],
+    message: "combined",
+  });
+  assert.equal(await g("log", "-1", "--format=%s"), "combined\n");
+  assert.equal(await g("show", "HEAD:" + file), "b\n");
+  assert.match(
+    await history(dir, 10, undefined, undefined, {
+      text: "combined",
+      author: "Test",
+      path: file,
+      follow: true,
+    }),
+    /combined/,
+  );
+  await act({ kind: "commit", index: "", message: "changed", amend: true });
+  await act({ kind: "undo" });
+  assert.equal((await state()).files[0].status, "M ");
+});
+
+test("initialize, configure and publish to a local bare remote, tag, clone, remove", async (t) => {
+  const { dir, root, g, act, state } = await setup(t);
+  const remote = join(root, "local.git");
+  await g("init", "--bare", "-b", "main", remote);
+  await g("add", ".");
+  await g("commit", "-m", "root");
+  await act({ kind: "remoteAdd", remote: "local", url: remote });
+  await act({ kind: "remoteRename", remote: "local", name: "origin" });
+  await act({ kind: "push", target: { remote: "origin", branch: "main" }, track: true });
+  const hash = (await state()).head;
+  await act({ kind: "tag", name: "v2", message: "release", hash });
+  assert.equal((await references(dir)).branches.find((x) => x.name === "v2")?.hash, hash);
+  await act({ kind: "tagPush", remote: "origin", ref: "refs/tags/v2" });
+  await create(root, { folder: "copy", url: remote });
+  assert.equal((await status(join(root, "copy"), "copy")).head, hash);
+  await act({ kind: "tagDelete", ref: "refs/tags/v2", remote: "origin" });
+  await act({ kind: "remoteRemove", remote: "origin" });
+  await create(root, { folder: "empty" });
+  assert.equal((await status(join(root, "empty"), "empty")).head, "(initial)");
+  assert(!createRpc.input.safeParse({ workspaceId: "w", url: remote, folder: "../outside" }).success);
+});
+
+test("stash only the literal selected path, then split and drop one file from tip", async (t) => {
+  const { dir, g, file, act, state, write } = await setup(t);
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  await write("[a].txt", "exact\n");
+  await write("a.txt", "other\n");
+  await act({ kind: "stash", paths: ["[a].txt"], message: "one" });
+  assert.deepEqual(
+    (await state()).files.map((x) => x.path),
+    ["a.txt"],
+  );
+  const hash = (await references(dir)).stashes[0].hash;
+  await act({ kind: "pop", hash });
+  await write(file, "edited");
+  await g("add", ".");
+  await g("commit", "-m", "three");
+  await act({ kind: "split", path: "a.txt" });
+  assert.deepEqual((await state()).files, []);
+  await act({ kind: "split", path: "[a].txt", message: "separate" });
+  assert.equal(await g("log", "-1", "--format=%s"), "separate\n");
+  assert.equal(await g("diff", "--name-only", "HEAD^", "HEAD"), "[a].txt\n");
+  assert.deepEqual((await state()).files, []);
+  const previous = await inspect(dir, { kind: "exclude" });
+  await act({ kind: "saveExclude", previous, text: "temp\n" });
+  await assert.rejects(act({ kind: "saveExclude", previous, text: "x" }), /stale/);
+});
+
+test("block arrows stage, unstage, overwrite and undo only the clicked edit", async (t) => {
+  const { dir, g, file, write, act, state } = await setup(t);
+  const before = "one\nkeep\ntwo\n";
+  const after = "first\nextra\nkeep\nsecond";
+  const partial = "first\nextra\nkeep\ntwo\n";
+  await write(file, before);
+  await g("add", file);
+  await g("commit", "-m", "before");
+  const base = (await state()).head;
+  await write(file, after);
+  const read = () => readFile(join(dir, file), "utf8");
+  const index = () => g("show", ":" + file);
+  async function block(mode: "stage" | "unstage" | "rollback", rows: string[], hash?: string) {
+    const text = await diff(dir, file, mode === "unstage", hash ? { mode: "local", hash } : undefined);
+    const lines = rows.map((row) => text.split("\n").indexOf(row));
+    return act({ kind: "lines", mode, path: file, base: hash, block: true, lines, version: digest(text) });
+  }
+  const undo = (token: string) => act({ kind: "undoBlock", token });
+  const first = ["-one", "+first", "+extra"];
+  const staged = await block("stage", first);
+  assert.equal(await index(), partial);
+  assert.equal(await read(), after);
+  await undo(staged);
+  assert.equal(await index(), before);
+  await assert.rejects(undo(staged), /diffChangedRefresh/);
+  await block("stage", first);
+  const unstaged = await block("unstage", first);
+  assert.equal(await index(), before);
+  await undo(unstaged);
+  assert.equal(await index(), partial);
+  const restored = await block("rollback", ["-two", "+second"]);
+  assert.equal(await read(), partial);
+  assert.equal(await diff(dir, file, false), "");
+  await undo(restored);
+  assert.equal(await read(), after);
+  const overwritten = await block("rollback", first, base);
+  assert.equal(await read(), "one\nkeep\nsecond");
+  assert.equal(await index(), partial);
+  await write(file, "later\n");
+  await assert.rejects(undo(overwritten), /diffChangedRefresh/);
+  assert.equal(await read(), "later\n");
 });
