@@ -1,133 +1,203 @@
-import { useMemo, useState } from "react";
-import { View, Pressable } from "react-native";
-import { FlatList } from "@getpaseo/plugin/client/ui";
+import { useMemo, useState, useContext } from "react";
+import { View, Pressable, Text } from "react-native";
+import { FlatList, Icon } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
-import { Label, Bar, Btn, Note, useColors, fill, Field } from "./ui";
+import { Label, Bar, Btn, Note, Theme, fill, Field } from "./ui";
+import { rowsFor, visibleRows, fileType } from "./file-tree";
 
-type Row = { key: string; label: string; depth: number; file?: Entry };
-export function rowsFor(files: Entry[], closed: Set<string>, flat: boolean) {
-  const rows: Row[] = [],
-    seen = new Set<string>();
-  for (const file of [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
-    const parts = file.path.split("/");
-    let prefix = "",
-      hidden = false;
-    if (!flat)
-      for (let i = 0; i < parts.length - 1; i++) {
-        prefix += parts[i] + "/";
-        if (!seen.has(prefix)) {
-          rows.push({ key: prefix, label: parts[i], depth: i });
-          seen.add(prefix);
-        }
-        if (closed.has(prefix)) {
-          hidden = true;
-          break;
-        }
-      }
-    if (!hidden)
-      rows.push({
-        key: file.path,
-        label: flat ? file.path : parts.at(-1)!,
-        depth: flat ? 0 : parts.length - 1,
-        file,
-      });
-  }
-  return rows;
-}
 export function Files({
   files,
   selected,
+  indexed,
+  busy,
   choose,
   stage,
 }: {
   files: Entry[];
   selected?: string;
-  choose: (f: Entry) => void;
-  stage?: (f: Entry) => void;
+  indexed: boolean;
+  busy: boolean;
+  choose: (f: Entry, indexed: boolean) => void;
+  stage?: (f: Entry, add: boolean) => void;
 }) {
-  const c = useColors();
+  const theme = useContext(Theme),
+    c = theme.colors;
   const [filter, setFilter] = useState(""),
     [flat, setFlat] = useState(false),
     [closed, setClosed] = useState(new Set<string>());
+  const local = !!stage;
   const rows = useMemo(
     () =>
       rowsFor(
         files.filter((f) => f.path.toLowerCase().includes(filter.toLowerCase())),
-        closed,
         flat,
+        local,
       ),
-    [files, filter, closed, flat],
+    [files, filter, flat, local],
   );
+  const visible = useMemo(() => visibleRows(rows, closed), [rows, closed]);
+  const collapsed = visible.length < rows.length;
+  const size = theme.fontSize?.sm ?? 13;
   return (
     <View style={fill}>
       <Bar>
         <Label grow bold>
           文件 · {files.length}
         </Label>
-        <Btn on={() => setFlat(!flat)}>{flat ? "显示树" : "平铺"}</Btn>
         <Btn
-          on={() =>
-            setClosed(
-              closed.size
-                ? new Set()
-                : new Set(files.filter((f) => f.path.includes("/")).map((f) => f.path.split("/")[0] + "/")),
-            )
-          }
+          icon={flat ? "FolderTree" : "List"}
+          on={() => {
+            setFlat(!flat);
+            setClosed(new Set());
+          }}
         >
-          {closed.size ? "展开" : "折叠"}
+          {flat ? "目录" : "平铺"}
         </Btn>
+        {(local || !flat) && (
+          <Btn
+            on={() =>
+              setClosed(
+                collapsed
+                  ? new Set()
+                  : new Set(rows.filter((r) => r.kind !== "file" && r.depth === 0).map((r) => r.key)),
+              )
+            }
+          >
+            {collapsed ? "展开" : "折叠"}
+          </Btn>
+        )}
       </Bar>
-      <Field value={filter} set={setFilter} hint="过滤路径" />
+      <Field
+        value={filter}
+        set={(s) => {
+          setFilter(s);
+          setClosed(new Set());
+        }}
+        hint="过滤路径"
+      />
       <FlatList
-        data={rows}
-        keyExtractor={(row) => row.key}
+        data={visible}
+        keyExtractor={(r) => r.key}
         ListEmptyComponent={<Note>{filter ? "无匹配项" : "无文件变更"}</Note>}
         renderItem={({ item: r }) => {
-          const f = r.file;
-          if (!f)
+          const inset = 6 + Math.min(5, r.depth) * 12;
+          if (r.kind !== "file") {
+            const open = !closed.has(r.key);
             return (
               <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: open }}
+                accessibilityLabel={r.label}
                 onPress={() => {
                   const next = new Set(closed);
                   if (!next.delete(r.key)) next.add(r.key);
                   setClosed(next);
                 }}
-                style={{ paddingLeft: 8 + r.depth * 12, paddingVertical: 5 }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingLeft: inset,
+                  paddingRight: 8,
+                  minHeight: 26,
+                  backgroundColor: r.kind === "group" ? c.surface1 : undefined,
+                }}
               >
-                <Label bold>
-                  {closed.has(r.key) ? "▸" : "▾"} {r.label}
-                </Label>
+                <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+                {r.kind === "folder" && (
+                  <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
+                )}
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                  style={{
+                    fontSize: size,
+                    color: c.foreground,
+                    fontWeight: r.kind === "group" ? "600" : "400",
+                    flexShrink: 1,
+                  }}
+                >
+                  {r.label}
+                </Text>
+                <Label color={c.foregroundMuted}> {r.count}</Label>
               </Pressable>
             );
-          const conflict = ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
-          const inIndex = f.status[0] !== " " && f.status[0] !== "?";
-          const status = f.status.trim(),
-            color = status.includes("D") ? c.statusDanger : /[A?]/.test(status) ? c.statusSuccess : c.accent;
+          }
+          const f = r.file,
+            active = selected === f.path && (!local || indexed === r.indexed);
+          const [status, color] =
+            r.status === "?"
+              ? ["未跟踪", c.statusDanger]
+              : r.status === "U"
+                ? ["冲突", c.statusWarning]
+                : r.status === "A"
+                  ? ["新增", c.statusSuccess]
+                  : r.status === "D"
+                    ? ["删除", c.foregroundMuted]
+                    : ["修改", c.accent];
+          const action = r.status === "U" ? "标记已解决" : r.indexed ? "取消暂存" : "暂存";
           return (
             <View
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingLeft: 6 + r.depth * 12,
-                backgroundColor: selected === f.path ? c.surface2 : undefined,
+                paddingLeft: inset + 3,
+                paddingRight: 4,
+                backgroundColor: active ? c.surface2 : undefined,
                 borderLeftWidth: 2,
-                borderColor: selected === f.path ? c.accent : "transparent",
+                borderColor: active ? c.accent : "transparent",
               }}
             >
-              {stage && (
-                <Btn on={() => stage(f)}>
-                  {conflict ? "⚠" : inIndex ? (f.status[1] === " " ? "☑" : "◩") : "☐"}
-                </Btn>
-              )}
               <Pressable
-                onPress={() => choose(f)}
-                style={{ ...fill, flexDirection: "row", paddingVertical: 6, gap: 7 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={status + " " + f.path}
+                onPress={() => choose(f, r.indexed)}
+                style={{ ...fill, flexDirection: "row", alignItems: "center", minHeight: 26, gap: 6 }}
               >
-                <Label code color={color}>
-                  {status}
-                </Label>
-                <Label grow>{r.label}</Label>
+                <Icon name={fileType(r.label)} color={color} size={15} />
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="middle"
+                  style={{
+                    fontSize: size,
+                    color,
+                    maxWidth: r.parent ? "72%" : "90%",
+                    flexShrink: 1,
+                    textDecorationLine: r.status === "D" ? "line-through" : "none",
+                  }}
+                >
+                  {r.label}
+                </Text>
+                {r.parent && (
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="head"
+                    style={{ fontSize: size - 1, flex: 1, color: c.foregroundMuted }}
+                  >
+                    {r.parent}
+                  </Text>
+                )}
               </Pressable>
+              {stage && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={action + " " + f.path}
+                  disabled={busy}
+                  onPress={() => stage(f, !r.indexed)}
+                  style={({ pressed }) => ({
+                    padding: 5,
+                    borderRadius: 4,
+                    backgroundColor: pressed ? c.surface2 : undefined,
+                  })}
+                >
+                  <Icon
+                    name={r.status === "U" ? "TriangleAlert" : r.indexed ? "Minus" : "Plus"}
+                    size={16}
+                    color={c.foregroundMuted}
+                  />
+                </Pressable>
+              )}
             </View>
           );
         }}

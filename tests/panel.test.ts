@@ -27,7 +27,11 @@ function fixture() {
         return ["alpha", "beta"].map((repo) => ({
           repo,
           name: repo,
-          files: [{ path: "src/index.ts", status: " M" }],
+          files: [
+            { path: "src/index.ts", status: " M" },
+            { path: "core/src/main/java/example/Dao.java", status: "??" },
+            { path: "src/partial.ts", status: "MM" },
+          ],
           current: "main",
           head: main,
           tracking: "",
@@ -59,6 +63,7 @@ function fixture() {
     },
     "@getpaseo/plugin/client": { useRpc: wire, useTabState: () => [{ repo: "" }, () => {}] },
     "@getpaseo/plugin/client/ui": {
+      Icon: "Icon",
       ScrollView: "ScrollView",
       FlatList: ({ data, renderItem }: any) =>
         h("List", {}, ...data.map((item: any, index: number) => renderItem({ item, index }))),
@@ -108,6 +113,24 @@ for (const compact of [false, true])
       await tick();
       await click("alpha");
       await click("beta");
+      assert(!label(ui.root).includes("??"));
+      assert(label(ui.root).includes("core/src/main/java/example"));
+      const icons = ui.root.findAllByType("Icon").map((i: any) => i.props.name);
+      for (const name of ["FolderOpen", "Coffee", "Minus", "Plus"]) assert(icons.includes(name), name);
+      const sides = ui.root.findAllByType("Pressable").filter((el: any) => label(el) === "partial.ts");
+      assert.equal(sides.length, 2);
+      for (const i of [0, 1]) {
+        const side = ui.root.findAllByType("Pressable").filter((el: any) => label(el) === "partial.ts")[i];
+        await act(async () => side.props.onPress());
+        await tick();
+        if (compact) await click("返回");
+      }
+      assert.deepEqual(
+        calls
+          .filter(([method, q]) => method === "desk.patch" && q.path === "src/partial.ts")
+          .map(([, q]) => q.staged),
+        [true, false],
+      );
       await click("比较");
       await click("main  1111111");
       await click("topic");
@@ -116,13 +139,13 @@ for (const compact of [false, true])
       assert(
         calls.some(
           ([method, q]) =>
-            method === "desk.patch" && q.repo === "beta" && q.range.left === topic && q.range.right === main,
+            method === "desk.patch" && q.repo === "beta" && q.range?.left === topic && q.range.right === main,
         ),
       );
       await click("日志");
       await click("Test commit");
       await click("index.ts");
-      assert(calls.some(([method, q]) => method === "desk.patch" && q.range.mode === "commit"));
+      assert(calls.some(([method, q]) => method === "desk.patch" && q.range?.mode === "commit"));
       await click("变更");
       await click("index.ts");
       await click("回滚");

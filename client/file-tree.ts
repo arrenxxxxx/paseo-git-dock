@@ -1,0 +1,124 @@
+import type { Entry } from "../shared/api";
+
+export const conflicted = (f: Entry) => ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
+export const staged = (f: Entry) => !conflicted(f) && f.status[0] !== " " && f.status[0] !== "?";
+
+type Row = { key: string; depth: number; label: string; indexed: boolean } & (
+  { kind: "group" | "folder"; count: number } | { kind: "file"; file: Entry; parent: string; status: string }
+);
+type Dir = { folders: Map<string, Dir>; files: Entry[]; count: number };
+const directory = (): Dir => ({ folders: new Map(), files: [], count: 0 });
+const basename = (f: Entry) => f.path.slice(f.path.lastIndexOf("/") + 1);
+const order = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
+  const rows: Row[] = [];
+  function section(title: string, entries: Entry[], indexed = false) {
+    if (!entries.length) return;
+    const root = directory();
+    for (const f of entries) {
+      let dir = root;
+      if (!flat)
+        for (const segment of f.path.split("/").slice(0, -1)) {
+          if (!dir.folders.has(segment)) dir.folders.set(segment, directory());
+          dir = dir.folders.get(segment)!;
+          dir.count++;
+        }
+      dir.files.push(f);
+    }
+    if (title)
+      rows.push({ kind: "group", key: title, depth: 0, label: title, count: entries.length, indexed });
+    function visit(dir: Dir, prefix: string, depth: number) {
+      for (const [part, first] of [...dir.folders].sort(([a], [b]) => order.compare(a, b))) {
+        let label = part,
+          child = first;
+        // Only collapse directory-to-directory links. A file must keep its own selectable row.
+        while (!child.files.length && child.folders.size === 1) {
+          const [next, below] = child.folders.entries().next().value!;
+          label += "/" + next;
+          child = below;
+        }
+        const key = prefix + label + "/";
+        rows.push({ kind: "folder", key, label, depth, count: child.count, indexed });
+        visit(child, key, depth + 1);
+      }
+      for (const file of dir.files.sort(
+        (a, b) => order.compare(basename(a), basename(b)) || order.compare(a.path, b.path),
+      )) {
+        const status = !local ? file.status : conflicted(file) ? "U" : file.status[indexed ? 0 : 1];
+        rows.push({
+          kind: "file",
+          key: title + ":" + file.path,
+          depth,
+          indexed,
+          file,
+          label: basename(file),
+          status,
+          parent: flat ? file.path.slice(0, Math.max(0, file.path.lastIndexOf("/"))) : "",
+        });
+      }
+    }
+    visit(root, title + ":", title ? 1 : 0);
+  }
+  if (!local) section("", files);
+  else {
+    const untracked = files.filter((f) => f.status === "??");
+    const separate = untracked.length > 1000;
+    section("冲突", files.filter(conflicted));
+    section("已暂存", files.filter(staged), true);
+    section(
+      "未暂存",
+      files.filter((f) => !conflicted(f) && f.status[1] !== " " && (!separate || f.status !== "??")),
+    );
+    if (separate) section("未跟踪", untracked);
+  }
+  return rows;
+}
+
+export function visibleRows(rows: Row[], closed: Set<string>) {
+  let skipBelow = Infinity;
+  return rows.filter((r) => {
+    if (r.depth > skipBelow) return false;
+    skipBelow = r.kind !== "file" && closed.has(r.key) ? r.depth : Infinity;
+    return true;
+  });
+}
+
+export function fileType(name: string) {
+  switch (name.split(".").pop()?.toLowerCase()) {
+    case "java":
+      return "Coffee";
+    case "xml":
+    case "html":
+    case "svg":
+      return "FileCode";
+    case "json":
+    case "jsonl":
+      return "FileJson";
+    case "sql":
+      return "Database";
+    case "yml":
+    case "yaml":
+    case "properties":
+    case "toml":
+      return "Settings";
+    case "xlsx":
+    case "xls":
+    case "csv":
+      return "Sheet";
+    case "png":
+    case "jpg":
+    case "gif":
+    case "webp":
+      return "Image";
+    case "ts":
+    case "tsx":
+    case "js":
+    case "py":
+    case "kt":
+    case "vue":
+      return "Code";
+    default:
+      return "FileText";
+  }
+}

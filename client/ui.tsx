@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { createContext, useContext, type ReactNode } from "react";
 import { Text, Pressable, View, TextInput, Platform } from "react-native";
-import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { ScrollView, Icon } from "@getpaseo/plugin/client/ui";
 export const Theme = createContext<PluginTheme>(null!);
 export const useColors = () => useContext(Theme).colors;
 export const fill = { flex: 1, minHeight: 0, minWidth: 0 };
@@ -73,6 +73,7 @@ export function Btn({
   disabled,
   danger,
   wide,
+  icon,
 }: {
   children: ReactNode;
   on: () => void;
@@ -80,6 +81,7 @@ export function Btn({
   disabled?: boolean;
   danger?: boolean;
   wide?: boolean;
+  icon?: string;
 }) {
   const c = useColors();
   return (
@@ -91,12 +93,18 @@ export function Btn({
         paddingHorizontal: 8,
         paddingVertical: 6,
         flex: wide ? 1 : undefined,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
         borderRadius: 4,
         opacity: disabled ? 0.45 : 1,
         backgroundColor: active ? c.accent : pressed ? c.surface2 : "transparent",
       })}
     >
-      <Label color={active ? c.accentForeground : danger ? c.statusDanger : c.foreground}>{children}</Label>
+      {icon && <Icon name={icon} size={14} color={active ? c.accentForeground : c.foregroundMuted} />}
+      <Label grow={wide} color={active ? c.accentForeground : danger ? c.statusDanger : c.foreground}>
+        {children}
+      </Label>
     </Pressable>
   );
 }

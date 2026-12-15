@@ -8,6 +8,7 @@ import { z } from "zod";
 import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
 import { Theme, Label, Bar, Btn, Strip, Field, Note, useColors, fill } from "./ui";
+import { conflicted, staged } from "./file-tree";
 import { Files } from "./Files";
 import { Diff } from "./Diff";
 import { Log } from "./Log";
@@ -45,16 +46,16 @@ export function Desk({ workspaceId, theme, tab, layout }: PluginWorkspacePanelPr
         style={{ ...fill, backgroundColor: theme.colors.surface0 }}
       >
         <Bar>
-          <Btn wide active={show} on={() => toggle(!show)}>
-            ▾ {active?.name ?? "选择仓库"} · {rows.length} repos
+          <Btn icon="Layers" wide active={show} on={() => toggle(!show)}>
+            {active?.name ?? "选择仓库"} · {rows.length} repos
           </Btn>
           {active && !narrow && (
             <Label grow color={theme.colors.foregroundMuted}>
-              ⑂ {active.current} {active.tracking}
+              {active.current} {active.tracking}
             </Label>
           )}
-          <Btn on={refresh} disabled={list.isFetching}>
-            {list.isFetching ? "扫描中…" : "↻ 刷新"}
+          <Btn icon="RefreshCw" on={refresh} disabled={list.isFetching}>
+            {list.isFetching ? "扫描中…" : "刷新"}
           </Btn>
         </Bar>
         {list.error && <Note error>{list.error.message}</Note>}
@@ -114,8 +115,6 @@ type Mode = "变更" | "日志" | "比较" | "分支";
 type Choice = { name: string; hash: string };
 type Picker = "left" | "right" | "log" | "branch";
 type Confirm = { title: string; op: Operation; details: string; head: string; current: string };
-const conflicted = (f: Entry) => ["DD", "AU", "UD", "UA", "DU", "AA", "UU"].includes(f.status);
-const staged = (f: Entry) => !conflicted(f) && f.status[0] !== " " && f.status[0] !== "?";
 function Workspace({
   workspaceId,
   repo: r,
@@ -220,9 +219,9 @@ function Workspace({
     find("");
     open(which);
   }
-  function choose(f: Entry) {
+  function choose(f: Entry, indexed: boolean) {
     setPath(f.path);
-    setIndex(mode === "变更" && f.status[1] === " ");
+    setIndex(indexed);
   }
   function plan(title: string, op: Operation, details = "") {
     ask({ title, op, details, head: r.head, current: r.current });
@@ -237,8 +236,8 @@ function Workspace({
       const result = await run({ ...scope, op, head, current });
       report(result.trim().slice(0, 600) || title + " ✓");
       if (op.kind === "commit") setMsg("");
-      if (op.kind === "stage") setIndex(true);
-      if (op.kind === "unstage") setIndex(false);
+      if ((op.kind === "stage" || op.kind === "unstage") && op.paths.includes(path))
+        setIndex(op.kind === "stage");
       if (!["stage", "unstage", "fetch"].includes(op.kind)) {
         setTag("");
         setBranch(undefined);
@@ -298,7 +297,9 @@ function Workspace({
       files={entries}
       choose={choose}
       selected={path}
-      stage={mode === "变更" && !busy ? stage : undefined}
+      stage={mode === "变更" ? stage : undefined}
+      indexed={index}
+      busy={busy}
     />
   );
   const preview = file ? (
@@ -356,12 +357,13 @@ function Workspace({
           </Btn>
         ))}
         <Btn
+          icon="GitBranch"
           on={() => {
             switchMode("分支");
             pick("branch");
           }}
         >
-          ⑂ {r.current} ▾
+          {r.current}
         </Btn>
         <Btn on={() => plan("Fetch", { kind: "fetch" }, "更新所有远程跟踪分支")}>Fetch</Btn>
         <Btn on={() => plan("Pull", { kind: "pull" }, "仅快进 · " + r.tracking)}>Pull</Btn>
@@ -450,8 +452,8 @@ function Workspace({
       ) : mode === "分支" ? (
         <ScrollView style={fill}>
           <Bar>
-            <Btn wide on={() => pick("branch")}>
-              ⑂ {branch?.name ?? "选择分支或标签"} ▾
+            <Btn icon="GitBranch" wide on={() => pick("branch")}>
+              {branch?.name ?? "选择分支或标签"}
             </Btn>
           </Bar>
           {branch?.ref && (
@@ -571,8 +573,8 @@ function Workspace({
           {mode === "比较" && (
             <>
               <Bar>
-                <Btn wide on={() => pick("left")}>
-                  {compareLabel(a)} ▾
+                <Btn wide icon="GitBranch" on={() => pick("left")}>
+                  {compareLabel(a)}
                 </Btn>
                 <Btn
                   on={() => {
@@ -583,8 +585,8 @@ function Workspace({
                 >
                   ⇄
                 </Btn>
-                <Btn wide on={() => pick("right")}>
-                  {compareLabel(b)} ▾
+                <Btn wide icon="GitBranch" on={() => pick("right")}>
+                  {compareLabel(b)}
                 </Btn>
               </Bar>
               <Strip>
@@ -638,7 +640,9 @@ function Workspace({
           {mode === "日志" && !(narrow && file) && (
             <View style={{ flex: commit ? 1 : 3, minHeight: 135 }}>
               <Strip>
-                <Btn on={() => pick("log")}>{tip?.name ?? "所有分支"} ▾</Btn>
+                <Btn icon="GitBranch" on={() => pick("log")}>
+                  {tip?.name ?? "所有分支"}
+                </Btn>
                 <Btn
                   on={() => {
                     setTip(undefined);
