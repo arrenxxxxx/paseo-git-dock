@@ -16,6 +16,8 @@ import {
   digest,
 } from "../server/git";
 import { run, patch, type Operation } from "../shared/api";
+import { discovery } from "../shared/discovery";
+import contribute from "../index.server";
 
 async function setup(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "desk-"));
@@ -41,6 +43,68 @@ async function setup(t: TestContext) {
   await write(file, "base\n");
   return { file, root, dir, g, write, state, act };
 }
+test("scan depth is workspace-specific and stops at .git directories and files", async (t) => {
+  const { root, dir, g } = await setup(t);
+  await g("add", ".");
+  await g("commit", "-m", "base");
+  await git(root, "init", "repo one/hidden");
+  await git(root, "init", "team/app");
+  await git(root, "init", "team/app/hidden");
+  await git(root, "init", "team/sub/app");
+  await g("worktree", "add", "--detach", join(root, "team/linked"), "HEAD");
+  await git(root, "init", "team/linked/hidden");
+  await symlink(join(root, "team"), join(root, "alias"), "dir");
+
+  const handlers = new Map<string, Function>();
+  const settings = discovery.schema.parse({ depths: { shallow: 0, medium: 2, deep: 4 } });
+  contribute({
+    registerSettings: () => ({ read: async () => ({ status: "ready", values: settings }) }),
+    handle: (rpc: { name: string }, handle: Function) => handlers.set(rpc.name, handle),
+  } as any);
+  const context = { paseo: { workspaces: { ref: () => ({ refresh: () => ({ workspaceDirectory: root }) }) } } };
+  async function ids(workspaceId: string) {
+    const rows = await handlers.get("desk.scan")!({ workspaceId }, context);
+    return rows.map((r: { repo: string }) => r.repo).sort();
+  }
+  assert.deepEqual(await ids("shallow"), []);
+  assert.deepEqual(await ids("default"), ["repo one"]);
+  assert.deepEqual(await ids("medium"), ["repo one", "team/app", "team/linked"]);
+  assert.deepEqual(await ids("deep"), ["repo one", "team/app", "team/linked", "team/sub/app"]);
+  assert.deepEqual((await discover(dir, 4)).map((r) => r.repo), ["."]);
+  const read = (workspaceId: string) => handlers.get("desk.refs")!({ workspaceId, repo: "team/app" }, context);
+  assert.deepEqual((await read("medium")).branches, []);
+  await assert.rejects(read("default"), /Invalid repository/);
+  for (const id of ["team/app/hidden", "team/linked/hidden", "alias/app", "team/../repo one", "/team/app"])
+    await assert.rejects(resolveRepo(root, id, 4), /Invalid repository/);
+});
+test("folder rollback preflights every path and restores from the index", async (t) => {
+  const { dir, file, g, write, act } = await setup(t);
+  const deleted = "skills/a/test.py", edited = "skills/[demo].txt";
+  await mkdir(join(dir, "skills/a"), { recursive: true });
+  await write(deleted, "original");
+  await write(edited, "base");
+  await g("add", ".");
+  await g("commit", "-m", "initial");
+  await write(edited, "staged");
+  await g("add", "--", edited);
+  await write(edited, "working");
+  await rm(join(dir, "skills/a"), { recursive: true });
+  await write("skills/new", "untracked");
+  await write(file, "outside");
+  const paths = [deleted, edited];
+  const preview = () => inspect(dir, { kind: "restoreVersion", paths });
+  const version = await preview();
+  await write(edited, "external");
+  await assert.rejects(act({ kind: "restorePaths", paths, version }), /stale/);
+  await assert.rejects(readFile(join(dir, deleted)), { code: "ENOENT" });
+  await assert.rejects(act({ kind: "restorePaths", paths: ["skills/new"], version }), /stale/);
+  await act({ kind: "restorePaths", paths, version: await preview() });
+  assert.equal(await readFile(join(dir, deleted), "utf8"), "original");
+  assert.equal(await readFile(join(dir, edited), "utf8"), "staged");
+  assert.equal(await g("show", ":" + edited), "staged");
+  assert.equal(await readFile(join(dir, "skills/new"), "utf8"), "untracked");
+  assert.equal(await readFile(join(dir, file), "utf8"), "outside");
+});
 test("workspace scope, unborn branch, untracked, partial staging and stale restore", async (t) => {
   const { root, dir, file, state, act, write, g } = await setup(t);
   await symlink(dir, join(root, "alias"), "dir");

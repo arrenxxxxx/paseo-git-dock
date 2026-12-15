@@ -35,6 +35,7 @@ const info = z.object({
 });
 export type Repo = z.infer<typeof info>;
 export type Entry = z.infer<typeof item>;
+export const canRestore = (f: Entry) => /^[ MAD][MD]$/.test(f.status);
 export type Branch = z.infer<typeof branch>;
 export const scan = defineRpc({
   name: "desk.scan",
@@ -144,6 +145,7 @@ export const create = defineRpc({
   output: str,
 });
 const inspection = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("restoreVersion"), paths }),
   z.object({ kind: z.literal("blame"), path: file, hash: oid.optional() }),
   z.object({
     kind: z.literal("content"),
@@ -192,6 +194,7 @@ const op = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("ignore"), path: file, local: z.boolean() }),
   z.object({ kind: z.literal("untrack"), path: file }),
   z.object({ kind: z.literal("restore"), path: file, version: oid }),
+  z.object({ kind: z.literal("restorePaths"), paths, version: oid }),
   z.object({
     kind: z.literal("lines"),
     path: file,

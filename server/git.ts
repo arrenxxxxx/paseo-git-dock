@@ -1,8 +1,9 @@
+import { defaultDepth } from "../shared/discovery";
 import { logArgs } from "../shared/log";
 import { execCommand } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
-import { basename, join, dirname } from "node:path";
+import { basename, join, dirname, relative, sep } from "node:path";
 import type { Branch, Entry, Range, Repo } from "../shared/api";
 
 export const git = (cwd: string, ...args: string[]) => gitEnv(cwd, {}, ...args);
@@ -55,16 +56,27 @@ export async function gitEnv(cwd: string, env: NodeJS.ProcessEnv, ...args: strin
 }
 export const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 async function marker(dir: string) {
-  const stat = await lstat(join(dir, ".git")).catch(() => null);
-  return stat?.isDirectory() || stat?.isFile();
+  return lstat(join(dir, ".git")).catch((e) => {
+    if (e.code !== "ENOENT") throw e;
+    return undefined;
+  });
 }
-// Only direct, real child directories or the workspace root. Never trust a client cwd.
-export async function resolveRepo(root: string, id: string) {
-  if (id !== "." && (!id || id === ".." || /[\\/:\0]/.test(id))) throw Error("Invalid repository");
-  const dir = join(await realpath(root), id);
+const validPart = (part: string) =>
+  !!part && part !== "." && part !== ".." && part.toLowerCase() !== ".git" && !/[\\/:\0]/.test(part);
+
+// Recheck every component for RPCs, including old tabs after the scan settings change.
+export async function resolveRepo(root: string, id: string, depth = defaultDepth) {
+  const parts = id === "." ? [] : id.split("/");
+  if (parts.length > depth || !parts.every(validPart)) throw Error("Invalid repository");
+  let dir = await realpath(root);
+  for (const part of parts) {
+    if (await marker(dir)) throw Error("Invalid repository");
+    dir = join(dir, part);
+    if (!(await lstat(dir)).isDirectory()) throw Error("Invalid repository");
+  }
+  const gitEntry = await marker(dir);
   if (
-    !(await lstat(dir)).isDirectory() ||
-    !(await marker(dir)) ||
+    !(gitEntry?.isDirectory() || gitEntry?.isFile()) ||
     (await git(dir, "rev-parse", "--show-prefix")) !== "\n"
   )
     throw Error("Repository no longer available");
@@ -112,7 +124,7 @@ export async function status(dir: string, repo: string): Promise<Repo> {
   return {
     repo,
     operation,
-    name: basename(dir),
+    name: repo === "." ? basename(dir) : repo,
     current: header("head"),
     head: header("oid"),
     tracking: [header("upstream"), header("ab")].filter(Boolean).join(" "),
@@ -121,33 +133,48 @@ export async function status(dir: string, repo: string): Promise<Repo> {
     error: "",
   };
 }
-export async function discover(root: string) {
-  const dirs = await readdir(root, { withFileTypes: true });
-  const pending = [
-    ".",
-    ...dirs.filter((d) => d.isDirectory() && d.name !== ".git").map((d) => d.name),
-  ].values();
+export async function discover(root: string, depth = defaultDepth) {
   const results: Repo[] = [];
-  async function worker() {
-    for (const repo of pending) {
-      if (!(await marker(join(root, repo)))) continue;
-      try {
-        results.push(await status(await resolveRepo(root, repo), repo));
-      } catch (e) {
-        results.push({
-          repo,
-          name: basename(join(root, repo)),
-          current: "",
-          head: "",
-          tracking: "",
-          error: String(e),
-          files: [],
-          index: "",
-        });
+  let level = ["."];
+  for (let i = 0; level.length; i++) {
+    const pending = level.values();
+    const next: string[] = [];
+    async function worker() {
+      for (const repo of pending) {
+        const dir = join(root, repo);
+        try {
+          if (!(await marker(dir))) {
+            if (i < depth) {
+              for (const child of await readdir(dir, { withFileTypes: true })) {
+                if (child.isDirectory() && validPart(child.name))
+                  next.push(repo === "." ? child.name : repo + "/" + child.name);
+              }
+            }
+            continue;
+          }
+        } catch (e) {
+          if (repo === ".") throw e;
+          continue;
+        }
+        try {
+          results.push(await status(await resolveRepo(root, repo, depth), repo));
+        } catch (e) {
+          results.push({
+            repo,
+            name: repo === "." ? basename(dir) : repo,
+            current: "",
+            head: "",
+            tracking: "",
+            error: String(e),
+            files: [],
+            index: "",
+          });
+        }
       }
     }
+    await Promise.all(Array.from({ length: Math.min(4, level.length) }, worker));
+    level = next;
   }
-  await Promise.all(Array.from({ length: 4 }, worker));
   return results.sort((a, b) => b.files.length - a.files.length || a.name.localeCompare(b.name));
 }
 export async function branches(dir: string): Promise<Branch[]> {
@@ -186,10 +213,11 @@ export async function worktrees(dir: string, root: string) {
       const parts = row.split("\0");
       const get = (key: string) => parts.find((l) => l.startsWith(key + " "))?.slice(key.length + 1) ?? "";
       const path = get("worktree");
+      const id = relative(root, path).split(sep).join("/");
       return {
         path,
         name: basename(path),
-        repo: path === root ? "." : dirname(path) === root ? basename(path) : undefined,
+        repo: !id ? "." : id.split("/").every(validPart) ? id : undefined,
         branch: get("branch").replace(/^refs\/heads\//, ""),
         hash: get("HEAD"),
         removable:

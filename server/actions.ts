@@ -1,7 +1,7 @@
 import type { RpcInput } from "@getpaseo/plugin";
-import type { run, Operation } from "../shared/api";
+import { canRestore, type run, type Operation } from "../shared/api";
 import { changes, branches, diff, digest, git, references, status, worktrees } from "./git";
-import { applyPatch, vacant, excludePath } from "./inspect";
+import { applyPatch, vacant, excludePath, restoreVersion } from "./inspect";
 import { ignore, lines, resolveConflict, rewrite, undoBlock } from "./edit";
 import { dirname, join } from "node:path";
 import { realpath, readFile, writeFile, lstat } from "node:fs/promises";
@@ -49,7 +49,8 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
   if (s.head !== input.head || s.current !== input.current) throw Error("[git-desk:stale]");
   const { op } = input;
   const paths = "paths" in op ? op.paths : op.kind === "commit" ? op.only : undefined;
-  if (paths?.some((p) => !s.files.some((f) => f.path === p))) throw Error("[git-desk:stale]");
+  if (paths && op.kind !== "restorePaths" && paths.some((p) => !s.files.some((f) => f.path === p)))
+    throw Error("[git-desk:stale]");
   const local = (ref: string) => {
     if (!ref.startsWith("refs/heads/") || ref.slice(11).startsWith("-")) throw Error("Select a local branch");
     return ref.slice(11);
@@ -122,11 +123,14 @@ async function perform(dir: string, input: RpcInput<typeof run>, root: string): 
       return g("add", "-f", "--", op.path);
     case "restore":
       if (
-        !s.files.some((f) => f.path === op.path && /^[ MAD][MD]$/.test(f.status)) ||
+        !s.files.some((f) => f.path === op.path && canRestore(f)) ||
         digest(await diff(dir, op.path, false)) !== op.version
       )
         throw Error("[git-desk:stale]");
       return g("restore", "--worktree", "--", op.path);
+    case "restorePaths":
+      if ((await restoreVersion(dir, op.paths, s)) !== op.version) throw Error("[git-desk:stale]");
+      return g("restore", "--worktree", "--", ...op.paths);
     case "lines":
       return lines(dir, op, s);
     case "undoBlock":

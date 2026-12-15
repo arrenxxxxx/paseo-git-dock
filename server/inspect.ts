@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile, readFile, realpath, lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import type { Inspection } from "../shared/api";
-import { git, plain, diffArgs, digest } from "./git";
+import { canRestore, type Inspection, type Repo } from "../shared/api";
+import { git, plain, diffArgs, digest, status } from "./git";
 
 export async function temporary<T>(use: (path: string) => Promise<T>) {
   const temp = await mkdtemp(join(tmpdir(), "git-desk-"));
@@ -97,8 +97,34 @@ export async function versions(dir: string, path: string) {
 export async function excludePath(dir: string) {
   return (await git(dir, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")).trimEnd();
 }
+// Bind confirmation to the exact paths, index and working bytes, including binary files.
+export async function restoreVersion(dir: string, paths: string[], repo: Repo) {
+  const files = new Map(repo.files.map((f) => [f.path, f]));
+  const modified: string[] = [];
+  for (const path of paths) {
+    const entry = files.get(path);
+    if (!entry || !canRestore(entry)) throw Error("[git-desk:stale]");
+    const file = join(dir, path);
+    const stat = await lstat(file).catch((e) => {
+      if (e.code !== "ENOENT") throw e;
+      return null;
+    });
+    if (entry.status[1] === "D") {
+      // A new untracked directory can occupy the name of a deleted file.
+      if (stat) throw Error("[git-desk:stale]");
+    } else {
+      if (!stat?.isFile() || (await realpath(file)) !== file) throw Error("[git-desk:stale]");
+      modified.push(path);
+    }
+  }
+  const hashes = modified.length ? await git(dir, "hash-object", "--no-filters", "--", ...modified) : "";
+  return digest(JSON.stringify([repo.head, repo.index, paths, modified, hashes]));
+}
+
 export async function inspect(dir: string, q: Inspection): Promise<string> {
   switch (q.kind) {
+    case "restoreVersion":
+      return restoreVersion(dir, q.paths, await status(dir, "."));
     case "versions":
       return JSON.stringify(await versions(dir, q.path));
     case "details":
