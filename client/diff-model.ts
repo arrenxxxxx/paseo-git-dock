@@ -6,7 +6,15 @@ export type Line = {
   kind: string;
   peer?: string;
 };
-export type Pair = { left?: Line; right?: Line; header?: string; block?: number[] };
+type Gap = { a: number; b: number; count: number };
+export type Pair = {
+  gap?: Gap;
+  end?: { a: number; b: number };
+  left?: Line;
+  right?: Line;
+  header?: string;
+  block?: number[];
+};
 export type Span = { text: string; changed: boolean };
 
 // Bound the work on minified files. Even on long lines we keep the common prefix and suffix.
@@ -118,8 +126,9 @@ export function splitPatch(patch: string, split: boolean, ignoreSpace = false) {
     removed: Line[] = [],
     added: Line[] = [],
     markers: Pair[] = [];
-  let a = 0,
-    b = 0,
+  let lastHunk: Pair | undefined;
+  let a = 1,
+    b = 1,
     within = false;
   function flush() {
     if (!removed.length && !added.length) return;
@@ -150,13 +159,19 @@ export function splitPatch(patch: string, split: boolean, ignoreSpace = false) {
     removed.length = added.length = markers.length = 0;
   }
   for (const [id, line] of patch.split("\n").entries()) {
-    const match = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    const match = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line);
     if (match) {
       flush();
-      a = Number(match[1]);
-      b = Number(match[2]);
+      // A zero-length range names the line before the insertion point.
+      const nextA = Number(match[1]) + (match[2] === "0" ? 1 : 0);
+      const nextB = Number(match[3]) + (match[4] === "0" ? 1 : 0);
+      const count = nextA - a;
+      const gap = count > 0 && count === nextB - b ? { a, b, count } : undefined;
+      lastHunk = { header: line, gap };
+      rows.push(lastHunk);
+      a = nextA;
+      b = nextB;
       within = true;
-      rows.push({ header: line });
     } else if (!within) {
       if (/^(Binary|old mode|new mode|new file mode|deleted file mode)/.test(line))
         rows.push({ header: line });
@@ -183,5 +198,36 @@ export function splitPatch(patch: string, split: boolean, ignoreSpace = false) {
     }
   }
   flush();
+  if (lastHunk) lastHunk.end = { a, b };
   return rows;
+}
+
+export function withContext(
+  rows: Pair[],
+  start: number,
+  base: string | undefined,
+  open: number[],
+  split: boolean,
+) {
+  const lines = base?.split("\n");
+  if (lines?.at(-1) === "") lines.pop();
+  const visible: (Pair & { offset?: number })[] = [];
+  function fold(gap: Gap) {
+    visible.push({ gap });
+    if (!lines || !open.includes(gap.a)) return;
+    for (let i = 0; i < gap.count; i++) {
+      const a = gap.a + i;
+      const line = { a, b: gap.b + i, id: -a, kind: " ", text: lines[a - 1] };
+      visible.push(split ? { left: line, right: line } : { left: line });
+    }
+  }
+  let end: Pair["end"];
+  for (let offset = start; offset < rows.length; offset++) {
+    const row = rows[offset];
+    if (row.end) end = row.end;
+    if (row.gap) fold(row.gap);
+    visible.push(row.header ? { header: row.header, offset } : row);
+  }
+  if (lines && end && lines.length >= end.a) fold({ ...end, count: lines.length - end.a + 1 });
+  return visible;
 }

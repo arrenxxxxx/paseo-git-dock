@@ -280,6 +280,13 @@ export async function changes(dir: string, range: Range) {
   for (let i = 0; i < data.length; i += 2) out.push({ status: data[i], path: data[i + 1] });
   return out;
 }
+// Use the exact preimage even for staged, historical and merge-base comparisons.
+export async function diffBase(dir: string, patch: string) {
+  const old = /^index ([a-f0-9]+)\.\.[a-f0-9]+/m.exec(patch)?.[1];
+  if (!old || /^0+$/.test(old) || !/^@@ -\d+/m.test(patch)) return;
+  return git(dir, "cat-file", "blob", old).catch(() => undefined);
+}
+
 export async function diff(dir: string, path: string, staged: boolean, range?: Range) {
   if (
     range?.mode === "stash" &&

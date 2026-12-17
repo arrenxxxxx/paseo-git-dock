@@ -1,12 +1,12 @@
 import { Menu, type Anchor } from "./Menu";
 import { useLabels } from "./i18n";
-import { useState } from "react";
-import { View, TextInput } from "react-native";
+import { useContext, useState } from "react";
+import { View, TextInput, useWindowDimensions } from "react-native";
 import { FlatList, copyText } from "@getpaseo/plugin/client/ui";
 import { useRpc } from "@getpaseo/plugin/client";
 import { useQuery } from "@tanstack/react-query";
 import { inspect, type Operation, type Step, type Inspection } from "../shared/api";
-import { Dialog, Btn, MenuRow, Strip, Bar, Field, Label, Note, Check, useColors, mono, fill } from "./ui";
+import { Dialog, Btn, MenuRow, Strip, Bar, Field, Label, Note, Check, Theme, mono, fill } from "./ui";
 import { type DockActions, type Popup, short, at } from "./actions";
 export function useInspect(d: DockActions, query: Inspection, enabled = true) {
   const read = useRpc(inspect);
@@ -170,7 +170,7 @@ export function Rewrite({ d, hash }: { d: DockActions; hash: string }) {
         <>
           <Btn on={() => d.show()}>{t("cancel")}</Btn>
           <Btn
-            active
+            primary
             disabled={!rows.length || (reword && !msg.trim())}
             on={() =>
               d.plan(
@@ -260,7 +260,7 @@ export function Reader({
         close={close}
         actions={
           <Btn
-            active
+            primary
             disabled={exclude === undefined || exclude === text}
             on={() => d.run(t("save"), { kind: "saveExclude", previous: text, text: exclude ?? text })}
           >
@@ -377,9 +377,18 @@ function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string 
   const v = JSON.parse(raw);
   const [result, edit] = useState<string>(),
     [base, toggle] = useState(false);
-  const c = useColors();
+  const { colors: c, fontSize } = useContext(Theme);
+  const stacked = useWindowDimensions().width < 750;
+  const paneStyle = {
+    ...(stacked ? {} : fill),
+    borderWidth: 1,
+    borderColor: c.border,
+    borderRadius: 8,
+    overflow: "hidden",
+    backgroundColor: c.input,
+  } as const;
   const pane = (name: string, content: string | null, side?: "ours" | "theirs") => (
-    <View style={fill}>
+    <View style={paneStyle}>
       <Bar>
         <Label bold grow>
           {name}
@@ -398,9 +407,11 @@ function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string 
           </Btn>
         )}
       </Bar>
-      <Label code wrap>
-        {v.binary ? t("binaryFile") : (content ?? t("fileMissing"))}
-      </Label>
+      <View style={{ padding: 8 }}>
+        <Label code wrap>
+          {v.binary ? t("binaryFile") : (content ?? t("fileMissing"))}
+        </Label>
+      </View>
     </View>
   );
   return (
@@ -412,7 +423,7 @@ function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string 
               {t("showMergeBase")}
             </Check>
             <Btn
-              active
+              primary
               disabled={v.binary || v.working === null || base}
               on={() =>
                 d.plan(
@@ -438,14 +449,14 @@ function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string 
           <Label>{t("threeVersions")}</Label>
         )}
       </Bar>
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: stacked ? "column" : "row", gap: 8 }}>
         {v.conflict ? (
           <>
             {pane(t("oursStage"), v.ours, "ours")}
             {base ? (
               pane(t("mergeBase"), v.base)
             ) : (
-              <View style={fill}>
+              <View style={paneStyle}>
                 <Bar>
                   <Label bold>{t("mergeResult")}</Label>
                 </Bar>
@@ -454,9 +465,9 @@ function ThreeWay({ path, d, raw }: { path: string; d: DockActions; raw: string 
                   editable={!v.binary}
                   style={{
                     color: c.foreground,
-                    backgroundColor: c.surface1,
+                    backgroundColor: c.input,
                     fontFamily: mono,
-                    fontSize: 12,
+                    fontSize: fontSize?.code ?? 13,
                     padding: 8,
                     minHeight: 300,
                     textAlignVertical: "top",
@@ -508,7 +519,7 @@ export function PatchForm({ d }: { d: DockActions }) {
           </Btn>
           <Btn
             disabled={!text}
-            active
+            primary
             on={() => d.run(t("applyPatch"), { kind: "applyPatch", text, reverse })}
           >
             {t("apply")}
@@ -548,7 +559,7 @@ export function Split({ d, path }: { d: DockActions; path: string }) {
       close={() => d.show()}
       actions={
         <Btn
-          active
+          primary
           disabled={!message.trim()}
           on={() => d.run(t("extractChange"), { kind: "split", path, message })}
         >

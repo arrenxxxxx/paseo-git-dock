@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { inlineChanges, splitPatch } from "../client/diff-model";
-import { diffColors, themeMode, ink } from "../client/diff-colors";
+import { diffColors, dockColors, themeMode, ink, updateDiff } from "../client/diff-colors";
+import { presets } from "../client/presets";
 
 test("pair edits around insertions without changing Git patch selection IDs", () => {
   const patch =
@@ -44,9 +45,10 @@ test("device settings have independent modes and preserve text contrast", () => 
   assert.equal(diffColors.scope, "device");
   const values = diffColors.schema.parse({});
   const previous = { light: { ...values.light, modified: "#123456" }, dark: values.dark };
-  assert.deepEqual(diffColors.schema.parse(previous), { ...previous, mode: "followTheme" });
-  assert.equal(values.light.added, "#E6F4E4");
-  assert.equal(values.dark.modified, "#22334C");
+  assert.deepEqual(diffColors.schema.parse(previous), {
+    ...previous, mode: "followTheme", preset: "paper", layout: "compact", wrapLines: true,
+  });
+  assert.notDeepEqual(values.light, values.dark);
   assert.equal(themeMode("#000"), "dark");
   assert.equal(themeMode("rgb(32, 34, 39)"), "dark");
   assert.equal(themeMode("#FAFAFA"), "light");
@@ -58,13 +60,59 @@ test("device settings have independent modes and preserve text contrast", () => 
   );
 });
 
+test("retired preview layout falls back to Paper without losing saved color edits", () => {
+  const light = { ...presets.paper.light.diff, added: "#123456" };
+  const values = diffColors.schema.parse({ preset: "observatory", custom: { paper: { light } } });
+  assert.equal(values.preset, "paper");
+  assert.deepEqual(dockColors("light", values).diff, light);
+  const edited = updateDiff(values, "light", { ...light, added: "#654321" });
+  assert.equal(dockColors("light", diffColors.schema.parse(edited)).diff.added, "#654321");
+});
+
+for (const [name, pair] of Object.entries(presets))
+  test(`${name} keeps text readable in both modes`, () => {
+    for (const mode of ["light", "dark"] as const) {
+      const c = pair[mode];
+      assert.equal(themeMode(c.surface0), mode);
+      for (const bg of [c.surface0, c.surface1, c.surface2, c.control, c.selected, c.input]) {
+        for (const fg of [c.foreground, c.foregroundMuted, c.link]) assert.equal(ink(bg, fg), fg);
+      }
+      for (const bg of Object.values(c.diff)) {
+        assert.equal(ink(bg, c.foreground), c.foreground);
+      }
+      assert.equal(ink(c.primary, c.onPrimary), c.onPrimary);
+      assert.equal(ink(c.statusDanger, c.onDanger), c.onDanger);
+      assert.equal(ink(c.accent, c.accentForeground), c.accentForeground);
+    }
+  });
+
 test("block arrows group only visible edits and keep original IDs across newline markers", () => {
-  const patch = "@@ -1,4 +1,4 @@\n-one\n+first\n same\n-a b\n-old\n\\ No newline at end of file\n+a  b\n+new\n";
+  const patch =
+    "@@ -1,4 +1,4 @@\n-one\n+first\n same\n-a b\n-old\n\\ No newline at end of file\n+a  b\n+new\n";
   for (const split of [true, false]) {
     const rows = splitPatch(patch, split);
-    assert.deepEqual(rows.filter((r) => r.block).map((r) => r.block!.slice().sort()), [[1, 2], [4, 5, 7, 8]]);
+    assert.deepEqual(
+      rows.filter((r) => r.block).map((r) => r.block!.slice().sort()),
+      [
+        [1, 2],
+        [4, 5, 7, 8],
+      ],
+    );
   }
-  assert.deepEqual(splitPatch(patch, true, true).filter((r) => r.block).map((r) => r.block), [[1, 2], [5, 8]]);
+  assert.deepEqual(
+    splitPatch(patch, true, true)
+      .filter((r) => r.block)
+      .map((r) => r.block),
+    [
+      [1, 2],
+      [5, 8],
+    ],
+  );
   const inserts = "@@ -1,2 +1,2 @@\n-before\n same\n+after\n";
-  assert.deepEqual(splitPatch(inserts, true).filter((r) => r.block).map((r) => r.block), [[1], [3]]);
+  assert.deepEqual(
+    splitPatch(inserts, true)
+      .filter((r) => r.block)
+      .map((r) => r.block),
+    [[1], [3]],
+  );
 });

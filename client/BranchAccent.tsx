@@ -1,56 +1,86 @@
-import { useState } from "react";
+import { useContext, useState, type Ref } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Label, useColors } from "./ui";
+import { Label, Theme, useColors } from "./ui";
 
-// Decorative artwork only. The actual commit graph lives in Log.
-const artwork = {
-  svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 260" fill="none" stroke-width="1.6">
-    <g stroke="#52C3AD">
-      <path d="M12 149H248" opacity=".55"/>
-      <circle cx="40" cy="149" r="3"/><circle cx="106" cy="149" r="3"/><circle cx="218" cy="149" r="3"/>
-    </g>
-    <g stroke="#9981ED">
-      <path d="M40 149C74 149 68 111 102 111H194"/>
-      <path d="M194 111C228 111 220 149 248 149" stroke-dasharray="3 5" opacity=".5"/>
-      <circle cx="102" cy="111" r="3"/><circle cx="148" cy="111" r="3"/>
-      <circle cx="194" cy="111" r="4"/><circle cx="194" cy="111" r="9" fill="#9981ED" opacity=".16"/>
-    </g>
-    <g stroke="#659FED">
-      <path d="M106 149C128 149 124 130 146 130H178C200 130 196 149 218 149"/>
-      <circle cx="164" cy="130" r="3"/>
-    </g>
-  </svg>`,
-};
-
-export function BranchAccent() {
+export function ToolbarPicker({
+  anchor,
+  open,
+  title,
+  name,
+  narrow,
+  wide,
+  repository,
+  expanded,
+  disabled,
+}: {
+  anchor: Ref<View>;
+  open: () => void;
+  title: string;
+  name: string;
+  narrow: boolean;
+  wide: boolean;
+  repository?: boolean;
+  expanded?: boolean;
+  disabled?: boolean;
+}) {
+  const { colors: c, spacious } = useContext(Theme);
+  const logo = repository && !spacious && !narrow;
   return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      style={{
-        flex: 1,
-        height: 80,
-        overflow: "hidden",
-        justifyContent: "center",
+    <Pressable
+      ref={anchor}
+      collapsable={false}
+      accessibilityRole="button"
+      accessibilityState={{ expanded, disabled }}
+      disabled={disabled}
+      onPress={open}
+      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+        flexDirection: "row",
         alignItems: "center",
-        opacity: 0.78,
-      }}
+        gap: wide ? 10 : 5,
+        minHeight: spacious ? (narrow ? 50 : 62) : 34,
+        paddingHorizontal: wide && spacious ? 16 : 6,
+        ...(spacious
+          ? { borderEndWidth: 1, borderColor: c.border, minWidth: !wide ? 0 : repository ? 308 : 240 }
+          : { borderRadius: 5 }),
+        backgroundColor: expanded || pressed || hovered ? c.surface2 : undefined,
+      })}
     >
-      <View style={{ position: "absolute" }}>
-        <Icon icon={artwork} size={260} />
+      {(!narrow || !repository) && (
+        <View style={logo ? { backgroundColor: c.accent, borderRadius: 6, padding: 5 } : undefined}>
+          <Icon
+            name={repository ? "FolderGit2" : "GitBranch"}
+            size={narrow ? 14 : spacious ? 20 : 17}
+            color={logo ? c.accentForeground : spacious ? c.foreground : c.violet}
+          />
+        </View>
+      )}
+      <View style={{ maxWidth: wide ? (repository ? 225 : 210) : narrow ? 105 : 120, gap: 2, flexGrow: 1 }}>
+        {spacious && <Label color={c.foregroundMuted}>{title}</Label>}
+        <Label bold={repository || spacious} title={!narrow && repository}>
+          {name}
+        </Label>
       </View>
-    </View>
+      <Icon name={expanded ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
+    </Pressable>
   );
 }
 
-export function Tracking({ value }: { value: string }) {
+export function Tracking({ value, narrow }: { value: string; narrow: boolean }) {
   const c = useColors();
   const [hover, setHover] = useState(false);
   const [pinned, pin] = useState(false);
   const counts = /^(\S+) \+(\d+) -(\d+)$/.exec(value);
   if (!value) return null;
-  const upstream = counts?.[1] ?? value;
+  if (!counts) {
+    return (
+      <View style={{ maxWidth: narrow ? 80 : 185, padding: 5 }}>
+        <Label code color={c.foregroundMuted}>
+          {value}
+        </Label>
+      </View>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -59,22 +89,38 @@ export function Tracking({ value }: { value: string }) {
       onHoverIn={() => setHover(true)}
       onHoverOut={() => setHover(false)}
       onPress={() => pin(!pinned)}
-      style={{ flexDirection: "row", alignItems: "center", gap: 9, padding: 5 }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        padding: 5,
+      }}
     >
-      {counts && (
-        <View style={{ flexDirection: "row", direction: "ltr", gap: 9 }}>
-          <Label code color={counts[2] === "0" ? c.foregroundMuted : c.statusSuccess}>
-            ↑ {counts[2]}
-          </Label>
-          <Label code color={counts[3] === "0" ? c.foregroundMuted : c.link}>
-            ↓ {counts[3]}
-          </Label>
-        </View>
-      )}
-      {(!counts || hover || pinned) && (
-        <View style={{ maxWidth: 185 }}>
+      <View style={{ flexDirection: "row", direction: "ltr", gap: 9 }}>
+        <Label code color={counts[2] === "0" ? c.foregroundMuted : c.statusSuccess}>
+          ↑ {counts[2]}
+        </Label>
+        <Label code color={counts[3] === "0" ? c.foregroundMuted : c.link}>
+          ↓ {counts[3]}
+        </Label>
+      </View>
+      {/* Keep the hover target and surrounding sync actions stationary. */}
+      {(hover || pinned) && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            ...(narrow ? { end: "100%" } : { start: "100%" }),
+            maxWidth: 200,
+            paddingHorizontal: 7,
+            paddingVertical: 4,
+            borderRadius: 6,
+            borderWidth: 1,
+            borderColor: c.controlBorder,
+            backgroundColor: c.control,
+          }}
+        >
           <Label code color={c.foregroundMuted}>
-            {upstream}
+            {counts[1]}
           </Label>
         </View>
       )}

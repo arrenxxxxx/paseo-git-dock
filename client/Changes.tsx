@@ -1,8 +1,8 @@
 import { useLabels } from "./i18n";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { View } from "react-native";
 import { FlatList } from "@getpaseo/plugin/client/ui";
-import { Bar, Btn, Field, Strip, Label, Check, Dialog, MenuRow, Note, fill, useColors } from "./ui";
+import { Bar, Btn, Field, Label, Check, Dialog, MenuRow, Note, fill, Theme, useColors } from "./ui";
 import { useInspect } from "./Revision";
 import type { DockActions } from "./actions";
 import { conflicted, staged } from "./file-tree";
@@ -32,7 +32,7 @@ export function CommitBox({
 }) {
   const { t } = useLabels();
 
-  const c = useColors();
+  const { colors: c, spacious } = useContext(Theme);
   const { repo: r, run, plan } = d;
   const [options, more] = useState(false);
   const [author, name] = useState(""),
@@ -77,17 +77,23 @@ export function CommitBox({
   return (
     <View
       style={{
-        margin: 8,
-        borderWidth: 1,
+        borderTopWidth: 1,
         borderColor: c.border,
-        borderRadius: 13,
-        backgroundColor: c.surface1,
-        overflow: "hidden",
-        paddingBottom: 4,
+        paddingHorizontal: spacious ? 5 : 0,
+        paddingVertical: spacious ? 9 : 5,
       }}
     >
-      <Strip>
-        <Btn color={c.statusSuccess} icon="ListChecks" on={toggle}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: 6,
+          paddingHorizontal: 10,
+          paddingBottom: 3,
+        }}
+      >
+        <Btn compact icon="ListChecks" active={manual} on={toggle}>
           {manual ? t("selectFiles") : t("stagingArea")} · {paths.length}
         </Btn>
         {manual && (
@@ -95,19 +101,20 @@ export function CommitBox({
             {paths.length ? t("clear") : t("selectAll")}
           </Btn>
         )}
-        <Btn icon="Settings" active={options} on={() => more(!options)}>
+        <View style={{ flexGrow: 1 }} />
+        <Btn compact icon={amend ? "SquareCheck" : "Square"} active={amend} on={() => set(!amend)}>
+          {t("amend")}
+        </Btn>
+        <Btn compact iconOnly icon="Settings2" active={options} on={() => more(!options)}>
           {t("commitOptions")}
         </Btn>
-        <Check value={amend} set={set}>
-          {t("amend")}
-        </Check>
-      </Strip>
+      </View>
       {options && (
         <Dialog
           title={t("commitOptions")}
           close={() => more(false)}
           actions={
-            <Btn active on={() => more(false)}>
+            <Btn primary on={() => more(false)}>
               {t("done")}
             </Btn>
           }
@@ -171,6 +178,13 @@ export function CommitBox({
           </Btn>
         </Dialog>
       )}
+      {spacious && (
+        <View style={{ paddingHorizontal: 10, paddingTop: 6 }}>
+          <Label bold>
+            {t("commit")} → {r.current}
+          </Label>
+        </View>
+      )}
       <Field value={message} set={write} hint={t("commitMessage")} multi />
       <View
         style={{
@@ -184,6 +198,7 @@ export function CommitBox({
       >
         <Btn
           primary
+          wide
           icon="GitCommitHorizontal"
           disabled={disabled || (manual && !paths.length && !!r.index)}
           on={() => commit(false)}
@@ -192,6 +207,7 @@ export function CommitBox({
         </Btn>
         <Btn
           icon="ArrowUpRight"
+          iconOnly
           disabled={disabled || !r.tracking || (manual && !paths.length && !!r.index)}
           on={() => commit(true)}
         >
@@ -215,7 +231,7 @@ export function StashForm({ d, paths }: { d: DockActions; paths?: string[] }) {
       close={() => d.show()}
       actions={
         <Btn
-          active
+          primary
           on={() =>
             d.run(shelf ? t("shelve") : t("stash"), {
               kind: "stash",
@@ -263,8 +279,14 @@ export function StashList({
   const item = items.find((i) => i.hash === selected);
   const c = useColors();
   return (
-    <View style={{ ...fill, borderRightWidth: 1, borderColor: c.border }}>
-      <Bar>
+    <View
+      style={{
+        ...fill,
+        borderRightWidth: 1,
+        borderColor: c.border,
+      }}
+    >
+      <Bar wrap>
         <Btn disabled={!d.repo.files.length} icon="Plus" on={() => show({ kind: "stash" })}>
           {t("stashChanges") + "…"}
         </Btn>

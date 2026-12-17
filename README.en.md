@@ -2,26 +2,11 @@
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
-Review code, stage changes, commit and compare branches in a Paseo workspace or Explorer. If your workspace contains several Git repositories, click the repository name in the upper left to switch between them.
+Type `/git-diff` in Paseo chat to review changes. Open Git Dock to stage a file, a hunk or just a few lines before committing. Switch repositories from the upper left of the panel.
 
-![Git Dock 0.2.0 in dark mode, with files grouped by staging status and a side-by-side diff of search.ts showing 8 additions and 4 deletions](assets/workspace-en.jpg)
+![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/workspace-en.jpg)
 
-<details>
-<summary>Explore the commit graph, branch comparison and diff colors</summary>
-
-**Commit history** · Filter by branch and follow the colored lines through merges.
-
-![Branch list, commit graph and history](assets/log-en.jpg)
-
-**Branch comparison** · Compare from the merge base to review a feature branch.
-
-![Side-by-side branch comparison in light mode](assets/compare-en.jpg)
-
-**Diff colors** · Open More to preview a palette and adjust inline highlights.
-
-![Palette editor with a dark diff preview](assets/colors-en.jpg)
-
-</details>
+The screenshots show Git Dock 0.3.0 components with sample data for a fictional repository, `atlas-web`.
 
 ## Install
 
@@ -33,15 +18,38 @@ paseo plugin add npm:paseo-git-dock
 
 Choose either the [npm release](https://www.npmjs.com/package/paseo-git-dock) or the development version. To install the latter, run `paseo plugin add git:arrenxxxxx/paseo-git-dock`.
 
+To review and install updates to the npm version, run `paseo plugin update git-dock`.
+
 Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
+
+## Review diffs in chat
+
+Enter **`/git-diff`** in an existing conversation to see uncommitted changes, including staged and untracked files. The slash command works without a model call or Gen UI.
+
+![Read-only chat card with inline highlights in search.ts and two collapsed files](assets/chat-en.jpg)
+
+Click a filename to expand or collapse it. Toggle unified or side-by-side view, wrap lines, jump between hunks or collapse the preview at the end of a file. Expand opens a separate read-only view. **Open in Git Dock** takes you to the main panel. For patch files it opens the repository only.
+
+| Review target | Command |
+| --- | --- |
+| Staging area | `/git-diff staged` |
+| A commit | `/git-diff 452597c5` |
+| One file in a nested repository | `/git-diff {"repo":"atlas-web","target":"uncommitted","paths":["src/search.ts"]}` |
+| Two commits | `/git-diff {"from":"816d31ec","to":"452597c5"}` |
+| A Git patch inside the repository | `/git-diff {"patchFile":"review.patch"}` |
+
+Substitute your own commit IDs and paths. The workspace-relative `repo` defaults to `.`. Both `paths` and `patchFile` are relative to the repository root. Use a `.patch` or `.diff` file with `diff --git` headers, up to 8 MiB. Symlinks in the patch path are rejected.
+
+**Cards store comparison parameters.** Reopening a card reads current data, so working tree, index and patch previews can change. Use commit IDs for a repeatable review.
+
+**AI diffs are off by default.** When off, Git Dock adds no tool or prompt to new sessions. Enable AI diffs in plugin settings to offer `show_git_diff` to new interactive sessions that support tools. The model specifies the comparison and receives a queue acknowledgment. The card appears after the turn completes successfully. Switching off blocks further calls from existing sessions too. Manual commands and previous cards remain available.
 
 ## Read the workspace
 
-The screenshot shows the Aurora interface in 0.2.0 with a sample repository, `atlas-web`.
-
-- **`↑ 2 ↓ 0` beside the branch** means the current branch is two commits ahead of its upstream and zero behind. Hover over the counts or tap them to see the upstream name. Git Dock uses local Git data. Click **Fetch** to refresh remote-tracking branches.
+- **`↑ 4 ↓ 0` beside the branch** means the current branch is four commits ahead of its upstream and zero behind. Hover over the counts or tap them to see the upstream name. Git Dock uses local Git data. Click **Fetch** to refresh remote-tracking branches.
 - **Changes 8** counts eight changed files. A partially staged file appears under both **Staged** and **Unstaged** so you can review each part separately.
-- **`+8 −4` beside the filename** counts eight added lines and four deleted lines in the current diff. On wider screens, switch between **Unified** and **Side by side**. In the latter view, **Ignore whitespace** updates the counts to reflect the visible changes.
+- **`+5 −2` beside the filename** counts five added lines and two deleted lines in the current diff. On wider screens, switch between **Unified** and **Side by side**. In the latter view, **Ignore whitespace** updates the counts to reflect the visible changes.
+- **Wrap lines** is on by default. Turn it off to read long lines using the horizontal scrollbar at the bottom of the diff or a sideways swipe. Both diff views share this preference on your device.
 
 ## Choose which changes to keep
 
@@ -55,6 +63,12 @@ Click a file to preview it. Right-click or long-press and choose **Show diff** f
 - The main panel tracks arrow and line actions across files in the same repository and comparison. Each separate diff tab has its own history. Whole-file actions and commits are excluded.
 - **Commit** uses the staging area by default. **Select files** commits each checked file in full, including unstaged changes.
 
+## Find a commit
+
+In **Log**, choose a branch and filter by author, date or path. Select a commit to inspect its files and diff. Right-click to cherry-pick, revert, reset or start an interactive rebase.
+
+![Forest theme showing branches, commit graph and the selected commit’s diff](assets/log-en.jpg)
+
 ## Compare branches
 
 Choose two revisions under **Compare** without checking either out. **Compare tips** shows how the branches differ today. **From merge base** shows what changed on the right branch since it diverged.
@@ -63,11 +77,17 @@ Choose two revisions under **Compare** without checking either out. **Compare ti
 
 Comparisons between historical revisions are read-only. Choose **Local worktree** to copy a block from the left revision into your working tree with **→**.
 
-## Diff colors
+![Comparing two commits in light mode](assets/compare-en.jpg)
 
-Open **More → Diff colors** in the main Git Dock panel. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. The main panel and separate diff tabs share these settings on this device.
+## Layout, theme and diff colors
 
-![Light and dark presets for deleted, modified and added lines with inline highlights](docs/images/colors-en.svg)
+Open the settings icon in the navigation bar, choose Compact (tree and side-by-side diff) or Spacious (flat list and unified diff), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
+
+![Spacious layout in Ocean with a flat file list and unified diff](assets/spacious-en.jpg)
+
+Open **More → Theme & diff colors** and choose Paper, Ocean, Forest, Iris, Amber, IDEA Darcula or Classic 0.2.1. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. Each preset remembers custom colors separately for light and dark modes. The main panel and separate diff tabs share these settings on this device.
+
+<img src="assets/colors-en.jpg" width="560" alt="Layout, seven themes and inline highlight preview">
 
 <details>
 <summary>Shortcuts, more tools and languages</summary>
@@ -79,7 +99,6 @@ Open **More → Diff colors** in the main Git Dock panel. Follow the Paseo theme
 Use ⌘ instead of Ctrl on macOS. Customize shortcuts in Paseo settings.
 
 - **Branch name** opens checkout, merge, rebase, upstream and tag actions. **More** manages remotes, worktrees, patches and ignore rules.
-- **Log** filters by author, date and path. Right-click a commit to cherry-pick, revert, reset or start an interactive rebase.
 - **Stash** saves and restores individual files. Shelves are Git stashes labeled `[Shelf]`. Clearing stashes also removes shelves.
 - **Conflicts** let you accept either side or edit the merge result. Regular diffs do not accept direct text edits.
 
@@ -105,7 +124,7 @@ paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
 
-Pushes to `main` run type checks, tests and a package dry run. Pushing a `vMAJOR.MINOR.PATCH` tag (for example, `v0.2.0`) runs the same checks and, if they pass, publishes the tagged version via npm trusted publishing.
+Pushes to `main` run type checks, tests and a package dry run. Pushing a `vMAJOR.MINOR.PATCH` tag (for example, `v0.3.0`) runs the same checks and, if they pass, publishes the tagged version via npm trusted publishing.
 
 </details>
 

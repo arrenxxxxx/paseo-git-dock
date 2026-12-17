@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { presetNames, presets } from "./presets";
 
 export const hex = /^#[0-9a-f]{6}$/i;
 const color = z.string().regex(hex);
@@ -15,36 +16,38 @@ const palette = z.object({
 export type Palette = z.infer<typeof palette>;
 export type Mode = "light" | "dark";
 export const colorModes = ["light", "dark", "followTheme"] as const;
-export const defaults: Record<Mode, Palette> = {
-  light: {
-    unchanged: "#FFFFFF",
-    added: "#E6F4E4",
-    deleted: "#FDE8E7",
-    modified: "#DCEBFC",
-    inlineDeleted: "#F8BABB",
-    inlineAdded: "#A9DFB0",
-    connector: "#A9CAEF",
-  },
-  dark: {
-    unchanged: "#15171D",
-    added: "#18352E",
-    deleted: "#3B232D",
-    modified: "#22334C",
-    inlineDeleted: "#803B51",
-    inlineAdded: "#23604D",
-    connector: "#345078",
-  },
-};
+export const defaults = { light: presets.paper.light.diff, dark: presets.paper.dark.diff };
+const preset = z.enum(presetNames);
 export const diffColors = defineSettings({
   id: "diff-colors",
   scope: "device",
   version: 1,
   schema: z.object({
+    layout: z.enum(["compact", "spacious"]).default("compact"),
+    wrapLines: z.boolean().default(true),
     mode: z.enum(colorModes).default("followTheme"),
+    preset: z.preprocess((name) => (name === "observatory" ? "paper" : name), preset.default("paper")),
+    // Keep v1 custom colors on the default preset; other presets get independent overrides.
+    custom: z.partialRecord(preset, z.object({ light: palette, dark: palette }).partial()).optional(),
     light: palette.default(defaults.light),
     dark: palette.default(defaults.dark),
   }),
 });
+
+type Preferences = z.infer<typeof diffColors.schema>;
+
+export function dockColors(mode: Mode, values?: Preferences) {
+  const name = values?.preset ?? "paper";
+  const base = presets[name][mode];
+  const diff = values?.custom?.[name]?.[mode] ?? (name === "paper" ? values?.[mode] : undefined);
+  return diff ? { ...base, diff } : base;
+}
+
+export function updateDiff(values: Preferences, mode: Mode, diff: Palette): Preferences {
+  const { preset, custom } = values;
+  if (preset === "paper" && !custom?.paper) return { ...values, [mode]: diff };
+  return { ...values, custom: { ...custom, [preset]: { ...custom?.[preset], [mode]: diff } } };
+}
 
 function luminance(value: string = "#FFFFFF") {
   if (/^#[a-f0-9]{3}$/i.test(value)) value = value.replace(/[a-f0-9]/gi, (x) => x + x);

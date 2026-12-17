@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildSync } from "esbuild";
 import { createRequire } from "node:module";
+import { defaults } from "../client/diff-colors";
+import { presets } from "../client/presets";
 const load = createRequire(process.cwd() + "/package.json");
 const React = load("react"),
   { act, create } = load("react-test-renderer");
@@ -41,6 +43,10 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
   const wire = (contract: any) => async (q: any) => {
     calls.push([contract.name, q]);
     switch (contract.name) {
+      case "dock.chat":
+        return q.path ? { text: patchText } : {
+          files: (q.source.paths ?? ["src/a.ts"]).map((path: string) => ({ path, status: "M", added: 1, deleted: 1 })),
+        };
       case "dock.scan":
         return ["alpha", "beta"].map((repo) => ({
           repo,
@@ -78,7 +84,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
       case "dock.run":
         return "ok";
       case "dock.log":
-        return "\x1f" + topic + "\x1f2026-01-02\x1fTester\x1ftopic\x1fTest commit";
+        return "\x1f" + topic + "\x1f2026-01-02 12:34:09\x1fTester\x1ftopic\x1fTest commit";
       default:
         throw Error(contract.name);
     }
@@ -95,6 +101,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     },
     "@getpaseo/plugin/client": {
       useRpc: wire,
+      useAgent: () => "w",
       useSettings: (doc: any) => {
         if (!saved.has(doc.id)) saved.set(doc.id, { values: doc.schema.parse({}), revision: "0" });
         const state = React.useSyncExternalStore(
@@ -142,6 +149,10 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     addWorkspacePanel: (p: any) => {
       panels[p.id] = p;
     },
+    addSettingsScreen: () => {},
+    addSlashCommand: (p: any) => { panels[p.name] = p; },
+    addTimelineTransformer: (p: any) => { panels[p.id] = p; },
+    addTimelineRenderer: (p: any) => { panels[p.kind] = p; },
     addCommandCenterItem: () => {},
     addAction: ({ id }: { id: string }) => {
       assert.match(id, bareId);
@@ -168,7 +179,7 @@ for (const compact of [false, true])
     const click = async (s: string) => {
       const btn = (ui.root.findAllByType("Modal").at(-1) ?? ui.root)
         .findAllByType("Pressable")
-        .find((x: any) => label(x).includes(s) && !x.props.disabled);
+        .find((x: any) => (label(x).includes(s) || x.props.accessibilityLabel === s) && !x.props.disabled);
       assert(btn, "Missing " + s);
       await act(async () => btn.props.onPress());
       await tick();
@@ -196,8 +207,10 @@ for (const compact of [false, true])
       const surface = (color: string) => ui.root.findAllByType("View").some(
         (v: any) => v.props.style?.backgroundColor === color,
       );
-      assert(surface(compact ? "#15171D" : "#F5F7FB"));
-      assert.equal(label(ui.root).includes("Git Dock"), !compact);
+      const mode = compact ? "dark" : "light";
+      const opposite = compact ? "light" : "dark";
+      assert(surface(presets.paper[mode].surface1));
+      assert(label(ui.root).includes("alpha"));
       assert.equal(label(ui.root).includes("after"), !compact);
       const tracking = ui.root.findByProps({ accessibilityLabel: "upstream/main +2 -0" });
       assert.equal(label(tracking), "↑ 2↓ 0");
@@ -211,7 +224,7 @@ for (const compact of [false, true])
         assert.match(label(ui.root), /\+1−1/);
         await click("并排视图");
       }
-      if (!compact) assert(surface("#DEEBFF"));
+      if (!compact) assert(surface(presets.paper.light.selected));
       const commitField = ui.root.findByProps({ placeholder: "提交说明" });
       const search = () => ui.root.findByProps({ placeholder: "搜索仓库或当前分支" });
       const floating = (node: any): boolean =>
@@ -341,6 +354,30 @@ for (const compact of [false, true])
       assert.notEqual(panels["file-diff"].identity(first), panels["file-diff"].identity(second));
       const draft = "保持原文 · test";
       await act(async () => ui.root.findByProps({ placeholder: "提交说明" }).props.onChangeText(draft));
+      const layout = async (name: string, save = true) => {
+        await click("主题与差异配色");
+        await click(name);
+        await click(save ? "保存" : "取消");
+      };
+      await layout("清爽", false);
+      assert.equal(saved.get("diff-colors").values.layout, "compact");
+      await layout("清爽");
+      assert.equal(saved.get("diff-colors").values.layout, "spacious");
+      assert.equal(ui.root.findByProps({ placeholder: "提交说明" }).props.value, draft);
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "core/src/main/java/example" }).length, 0);
+      const checkbox = (name: string) =>
+        ui.root.findByProps({ accessibilityLabel: name, accessibilityRole: "checkbox" });
+      assert.equal(checkbox("取消暂存 src/partial.ts").props.accessibilityState.checked, true);
+      assert.equal(checkbox("暂存 src/partial.ts").props.accessibilityState.checked, false);
+      if (!compact) {
+        assert(label(ui.root).includes("比较三个版本"));
+        assert(!surface(defaults.light.connector));
+        await click("并排视图");
+        assert(surface(defaults.light.connector));
+      }
+      await layout("紧凑");
+      assert.equal(ui.root.findByProps({ placeholder: "提交说明" }).props.value, draft);
+      assert(label(ui.root).includes("core/src/main/java/example"));
       for (const [code, word] of Object.entries({
         en: "Changes",
         fr: "Modifications",
@@ -403,8 +440,8 @@ for (const compact of [false, true])
       await click("index.ts");
       const hasColor = (view: any, color: string) =>
         view.root.findAllByType("View").some((x: any) => x.props.style?.backgroundColor === color);
-      assert(hasColor(ui, compact ? "#22334C" : "#DCEBFC"));
-      if (!compact) assert(hasColor(ui, "#A9CAEF"));
+      assert(hasColor(ui, defaults[mode].modified));
+      if (!compact) assert(hasColor(ui, defaults.light.connector));
       assert.doesNotMatch(label(diffUi.root), /差异配色/);
       const openColors = async () => {
         assert.doesNotMatch(label(ui.root), /差异配色/);
@@ -431,8 +468,10 @@ for (const compact of [false, true])
       assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
       await openColors();
       const fixedMode = compact ? "浅色" : "深色";
-      const fixedColor = compact ? "#DCEBFC" : "#22334C";
+      const fixedColor = defaults[opposite].modified;
       await click(fixedMode);
+      assert(surface(presets.paper[opposite].surface1));
+      assert(!hasColor(diffUi, presets.paper[opposite].surface1));
       assert(label(ui.root.findByType("Modal")).includes("差异配色 · " + fixedMode));
       assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
       await click("取消");
@@ -441,7 +480,7 @@ for (const compact of [false, true])
       await click(fixedMode);
       await click("保存");
       assert(hasColor(ui, fixedColor) && hasColor(diffUi, fixedColor));
-      assert(surface(compact ? "#F5F7FB" : "#15171D"));
+      assert(surface(presets.paper[opposite].surface1));
       await openColors();
       assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, fixedColor);
       await click("随 Paseo 主题切换");
@@ -450,6 +489,28 @@ for (const compact of [false, true])
       assert(hasColor(ui, "#123456") && hasColor(diffUi, "#123456"));
       await act(async () => diffUi.update(renderDiff(2, !compact)));
       assert(hasColor(diffUi, fixedColor));
+      await openColors();
+      await click("经典 0.2.1");
+      assert(surface(presets.classic[mode].surface1));
+      assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, presets.classic[mode].diff.modified);
+      await click("取消");
+      assert(hasColor(ui, "#123456"));
+      await openColors();
+      await click("松林");
+      await setColor("#765432");
+      await click("保存");
+      assert(surface(presets.forest[mode].surface1) && hasColor(ui, "#765432"));
+      assert(hasColor(diffUi, presets.forest[opposite].diff.modified));
+      await openColors();
+      await click("纸墨");
+      await click("保存");
+      assert(hasColor(ui, "#123456") && hasColor(diffUi, fixedColor));
+      await openColors();
+      await click("松林");
+      assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, "#765432");
+      await click("重置 ·");
+      assert.equal(ui.root.findByProps({ placeholder: "#RRGGBB" }).props.value, presets.forest[mode].diff.modified);
+      await click("取消");
       await act(async () => diffUi.unmount());
       assert.match(label(ui.root), /after/);
       assert(
@@ -459,6 +520,7 @@ for (const compact of [false, true])
         ),
       );
       await click("日志");
+      assert.match(label(ui.root), /2026-01-02 12:34:09/);
       await click("所有分支");
       menuAtButton("日志范围");
       await dismiss();
@@ -559,10 +621,16 @@ for (const compact of [false, true])
       const undoButtons = ui.root.findAllByType("Pressable").filter((btn: any) => label(btn) === "撤销上一步");
       assert.deepEqual(undoButtons.map(floating), [false, true]);
       await click("选择块");
+      const preferences = saved.get("diff-colors").values;
+      await click("自动换行");
+      assert.deepEqual(saved.get("diff-colors").values, { ...preferences, wrapLines: false });
       await click("暂存所选");
       const previous = calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op;
       assert.equal(previous.previous, "ok");
       assert.equal(previous.block, true);
+      assert.equal(saved.get("diff-colors").values.wrapLines, false);
+      await click("自动换行");
+      assert.deepEqual(saved.get("diff-colors").values, preferences);
       assert(label(ui.root).includes("全部撤销 (2)"));
       await click("撤销上一步");
       assert.equal(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op.kind, "undoBlock");
@@ -574,6 +642,26 @@ for (const compact of [false, true])
         kind: "undoBlock", token: "ok", all: true,
       });
       assert(!label(ui.root).includes("撤销上一步"));
+      if (compact) await click("返回");
+      await layout("清爽");
+      for (const [title, kind] of [["暂存", "stage"], ["取消暂存", "unstage"]]) {
+        await act(async () => checkbox(title + " src/partial.ts").props.onPress());
+        await tick();
+        assert.deepEqual(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op, {
+          kind, paths: ["src/partial.ts"],
+        });
+      }
+      await act(async () => ui.root.findByProps({ placeholder: "过滤路径" }).props.onChangeText("index"));
+      await act(async () => checkbox("暂存 · 未暂存 (1)").props.onPress());
+      await tick();
+      assert.deepEqual(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op, {
+        kind: "stage", paths: ["src/index.ts"],
+      });
+      const count = calls.filter(([m]) => m === "dock.run").length;
+      await click("暂存区 ·");
+      await act(async () => checkbox("src/index.ts").props.onPress());
+      assert.equal(checkbox("src/index.ts").props.accessibilityState.checked, true);
+      assert.equal(calls.filter(([m]) => m === "dock.run").length, count);
     } finally {
       await act(async () => ui?.unmount());
       client.clear();
@@ -604,14 +692,16 @@ test("block arrows sit on one continuous band for consecutive added or removed l
       })));
     });
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    const bands = ui.root.findAllByType("View").filter((v: any) => v.props.style?.width === 40);
+    const bands = ui.root.findAllByType("View").filter((v: any) => v.parent.type.name === "Bridge");
+    const { deleted, unchanged, added } = defaults.dark;
     assert.deepEqual(bands.map((v: any) => v.props.style.backgroundColor),
-      ["#3B232D", "#3B232D", "#15171D", "#18352E", "#18352E", "#18352E"]);
+      [deleted, deleted, unchanged, added, added, added]);
     assert.deepEqual(bands.map((v: any) => v.findAllByType("Pressable").length), [2, 0, 0, 2, 0, 0]);
     const arrow = bands[3].findAllByType("Pressable")[0];
-    assert.equal(arrow.props.style({}).backgroundColor, "transparent");
-    assert.equal(arrow.props.style({}).height, 20);
-    assert.notEqual(arrow.props.style({ hovered: true }).backgroundColor, "transparent");
+    assert.equal(arrow.props.style({}).backgroundColor, presets.paper.dark.control);
+    assert.notEqual(arrow.props.style({ hovered: true }).borderColor, arrow.props.style({}).borderColor);
+    assert.equal(arrow.findByType("Icon").props.color, presets.paper.dark.statusSuccess);
+    assert.equal(bands[3].findAllByType("Icon")[1].props.color, presets.paper.dark.statusDanger);
   } finally {
     await act(async () => ui?.unmount());
     client.clear();
@@ -660,4 +750,166 @@ test("block arrows in independent tabs respect the writable side and allow immed
     await act(async () => ui?.unmount());
     client.clear();
   }
+});
+
+for (const large of [false, true])
+  test("chat: preview and cache, large=" + large, async () => {
+    const { panels, calls, targets } = fixture(
+      large
+        ? "new file mode 100644\n--- /dev/null\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+after\n"
+        : "@@ -1 +1 @@\n-before\n+after\n@@ -8 +8 @@\n-old\n+second\n",
+    );
+    const client = new QueryClient();
+    const chat = Object.assign(new EventTarget(), {
+      scrollTop: large ? 600 : 300, scrollHeight: 1000, clientHeight: 400,
+      ownerDocument: { defaultView: { Event, WheelEvent: Event } },
+    });
+    let ui: any;
+    await act(async () => {
+      ui = create(
+        h(
+          QueryClientProvider,
+          { client },
+          h(panels["dock-diff"].Component, {
+            agentId: "a",
+            item: {
+              data: {
+                target: "uncommitted",
+                paths: large ? ["src/a.ts", "b", "c", "d", "e", "f"] : undefined,
+              },
+            },
+            theme: { colors: { surface0: "white" } },
+            layout: { compact: true },
+          }),
+        ),
+        { createNodeMock: () => ({ closest: () => chat }) },
+      );
+    });
+    const press = async (label: string) => {
+      const button = ui.root
+        .findAllByType("Pressable")
+        .find(
+          (b: any) =>
+            b.props.accessibilityLabel === label ||
+            b.findAllByType("Text").some((x: any) => x.children.includes(label)),
+        );
+      assert(button, label);
+      await act(async () => {
+        button.props.onPress();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    };
+    const tick = () =>
+      act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await tick();
+    if (large) {
+      assert.equal(calls.length, 1);
+      await press("a.ts");
+      chat.scrollHeight += 500;
+      chat.scrollTop += 500;
+      chat.dispatchEvent(new Event("scroll"));
+      assert.equal(chat.scrollTop, 600);
+    } else await tick();
+    assert.deepEqual(
+      calls.map((c) => c[1].path),
+      [undefined, "src/a.ts"],
+    );
+    const visible = (node: any): string =>
+      typeof node === "string" ? node : (node.children?.map(visible).join("") ?? "");
+    assert.match(visible(ui.toJSON()), /after/);
+    assert.doesNotMatch(visible(ui.toJSON()), /second/);
+    if (large) {
+      assert.match(visible(ui.toJSON()), /1 \/ 1/);
+      assert.doesNotMatch(visible(ui.toJSON()), /展开剩余变更块/);
+    } else {
+      await press("下一变更块");
+      assert.match(visible(ui.toJSON()), /second/);
+    }
+    await press("并排视图");
+    await press("自动换行");
+    await press("在 Git Dock 中打开");
+    assert.deepEqual(targets[0], {
+      panelId: "dock",
+      params: { repo: ".", side: "uncommitted", path: "src/a.ts" },
+    });
+    await press("查看差异");
+    assert.equal(targets[1].panelId, "chat-file");
+    assert.equal(targets[1].params.path, "src/a.ts");
+    await press("折叠 src/a.ts");
+    assert.doesNotMatch(visible(ui.toJSON()), /after|second/);
+    assert.match(visible(ui.toJSON()), /a\.ts/);
+    assert.equal(client.getQueryCache().getAll().length, 1);
+    chat.scrollHeight = 1000;
+    await press("a.ts");
+    if (large) chat.dispatchEvent(new Event("wheel"));
+    chat.scrollHeight += 250;
+    chat.scrollTop += 250;
+    chat.dispatchEvent(new Event("scroll"));
+    assert.equal(chat.scrollTop, large ? 850 : 550);
+    await act(async () => ui.unmount());
+  });
+
+test("chat: render a closed git-dock fence in both live and historical messages", () => {
+  const { panels } = fixture();
+  const { transform } = panels["dock-chat"];
+  const data = { repo: "atlas-web", commit: "452597c5" };
+  const text = "提交说明\n\n```git-dock\n" + JSON.stringify(data) + "\n```";
+  const render = (text: string, phase: string) =>
+    transform({ item: { type: "assistant_message", text }, phase });
+  assert.equal(render(text.slice(0, -1), "streaming"), undefined);
+  for (const phase of ["streaming", "complete"]) {
+    const { items } = render(text, phase);
+    assert.deepEqual(
+      items.map((i: any) => i.kind),
+      ["dock-text", "dock-diff"],
+    );
+    assert.deepEqual(panels["dock-diff"].schema.parse(items[1].data), data);
+  }
+});
+
+test("chat: manual git-diff sends only a card request to the current agent", async () => {
+  const { panels } = fixture();
+  const submit = (args: string) =>
+    panels["git-diff"].onSubmit({
+      agent: { id: "active" },
+      args,
+      rpc: async (contract: any, q: any) => {
+        assert.equal(contract.name, "dock.append");
+        assert.equal(q.agentId, "active");
+        assert.deepEqual(contract.input.parse(q).source, args ? { commit: args } : { target: "uncommitted" });
+      },
+    });
+  await submit("");
+  await submit("452597c5");
+  await assert.rejects(submit("--help"));
+});
+
+test("chat: retarget the same Git Dock tab across staged, commit and compare views", async () => {
+  const { panels, calls } = fixture();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  let ui: any;
+  let revision = 0;
+  const open = async (params: object) => {
+    const tree = h(QueryClientProvider, { client }, h(panels.dock.Component, {
+      workspaceId: "w", theme: { colors: { surface0: "white" } }, layout: { compact: true },
+      tab: {}, params: panels.dock.params.parse({ repo: "beta", ...params }), revision: ++revision,
+    }));
+    const start = calls.length;
+    await act(async () => { if (ui) ui.update(tree); else ui = create(tree); });
+    await act(async () => { await new Promise(r => setTimeout(r, 25)); });
+    return calls.slice(start).filter(c => c[0] === "dock.patch").at(-1)?.[1];
+  };
+  const staged = await open({ side: "staged", path: "src/partial.ts" });
+  assert.equal(staged.repo, "beta");
+  assert.equal(staged.path, "src/partial.ts");
+  assert.equal(staged.staged, true);
+  assert.deepEqual((await open({ to: topic, path: "src/index.ts" })).range, { mode: "commit", hash: topic });
+  assert.deepEqual((await open({ from: main, to: topic, path: "src/index.ts" })).range,
+    { mode: "compare", left: main, right: topic, fork: false });
+  assert.equal((await open({ side: "uncommitted", path: "src/partial.ts" })).staged, false);
+  await act(async () => ui.unmount());
 });

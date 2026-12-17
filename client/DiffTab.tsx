@@ -115,6 +115,7 @@ export function DiffTab({
           <Diff
             key={JSON.stringify(params)}
             text={result.data.text}
+            base={result.data.base}
             status={side === "working" ? "unstaged" : side === "staged" ? "staged" : undefined}
             path={path}
             arrows={editable ? blocks.arrows(path, result.data, side === "staged", range) : undefined}

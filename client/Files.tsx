@@ -4,7 +4,7 @@ import { useMemo, useState, useContext } from "react";
 import { Platform, View, Pressable, Text } from "react-native";
 import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
-import { Label, Badge, Btn, Note, Theme, fill, Field, sans } from "./ui";
+import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans } from "./ui";
 import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
 
 const fileTones = {
@@ -19,6 +19,8 @@ const fileTones = {
   FileText: "foregroundMuted",
 } as const;
 
+export type FileAction = [title: string, icon: string, action: () => void, danger?: boolean];
+
 export function Files({
   files,
   selected,
@@ -27,13 +29,14 @@ export function Files({
   choose,
   openDiff,
   stage,
+  stageGroup,
   rollback,
   extra,
   checked,
   check,
 }: {
   rollback?: (paths: string[], folder: string) => void;
-  extra?: (f: Entry, indexed: boolean) => [string, string, () => void][];
+  extra?: (f: Entry, indexed: boolean) => FileAction[];
   checked?: string[];
   check?: (path: string) => void;
   files: Entry[];
@@ -42,15 +45,18 @@ export function Files({
   busy: boolean;
   choose: (f: Entry, indexed: boolean) => void;
   openDiff: (f: Entry, indexed: boolean) => void;
+  stageGroup?: (paths: string[], add: boolean) => void;
   stage?: (f: Entry, add: boolean) => void;
 }) {
   const { t } = useLabels();
 
   const theme = useContext(Theme),
-    c = theme.colors;
+    { colors: c, spacious } = theme;
   const [filter, setFilter] = useState(""),
-    [flat, setFlat] = useState(false),
+    [views, setViews] = useState({ compact: false, spacious: true }),
     [closed, setClosed] = useState(new Set<string>());
+  const layout = spacious ? "spacious" : "compact";
+  const flat = views[layout];
   const local = !!stage;
   const toast = useToast();
   const [target, setTarget] = useState<{ key: string; x: number; y: number }>();
@@ -68,36 +74,34 @@ export function Files({
   const current = target && visible.find((row) => row.key === target.key);
   const menu =
     current?.kind === "file" || (current?.kind === "folder" && current.rollback.length) ? current : undefined;
-  function item(label: string, icon: string, action: () => void, disabled = false) {
+  function item(label: string, icon: string, action: () => void, disabled = false, danger = false) {
     return (
-      <Pressable
-        accessibilityRole="menuitem"
-        accessibilityLabel={label}
+      <MenuRow
+        title={label}
+        icon={icon}
+        danger={danger}
         disabled={disabled}
-        onPress={() => {
+        on={() => {
           close();
           action();
         }}
-        style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 9,
-          paddingHorizontal: 12,
-          minHeight: 36,
-          opacity: disabled ? 0.5 : 1,
-          backgroundColor: pressed || hovered ? c.surface2 : undefined,
-        })}
-      >
-        <Icon name={icon} size={15} color={c.foregroundMuted} />
-        <Label>{label}</Label>
-      </Pressable>
+      />
     );
   }
   const collapsed = visible.length < rows.length;
   const size = theme.fontSize?.sm ?? 13;
   return (
     <View style={fill}>
-      <View style={{ flexDirection: "row", alignItems: "center", paddingEnd: 6, paddingVertical: 5 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          paddingEnd: 10,
+          minHeight: spacious ? 54 : 49,
+          borderBottomWidth: 1,
+          borderColor: c.border,
+        }}
+      >
         <View style={fill}>
           <Field
             value={filter}
@@ -110,26 +114,32 @@ export function Files({
           />
         </View>
         <Btn
+          iconOnly
           icon={flat ? "FolderTree" : "List"}
           on={() => {
-            setFlat(!flat);
+            setViews({ ...views, [layout]: !flat });
             setClosed(new Set());
           }}
         >
           {flat ? t("tree") : t("flat")}
         </Btn>
         {(local || !flat) && (
-          <Btn
-            on={() =>
-              setClosed(
-                collapsed
-                  ? new Set()
-                  : new Set(rows.filter((r) => r.kind !== "file" && r.depth === 0).map((r) => r.key)),
-              )
-            }
-          >
-            {collapsed ? t("expand") : t("collapse")}
-          </Btn>
+          <>
+            <View style={{ width: 6 }} />
+            <Btn
+              iconOnly
+              icon={collapsed ? "ChevronsUpDown" : "ChevronsDownUp"}
+              on={() =>
+                setClosed(
+                  collapsed
+                    ? new Set()
+                    : new Set(rows.filter((r) => r.kind !== "file" && r.depth === 0).map((r) => r.key)),
+                )
+              }
+            >
+              {collapsed ? t("expand") : t("collapse")}
+            </Btn>
+          </>
         )}
       </View>
       <FlatList
@@ -138,7 +148,7 @@ export function Files({
         keyExtractor={(r) => r.key}
         ListEmptyComponent={<Note>{filter ? t("noMatches") : t("noChangedFiles")}</Note>}
         renderItem={({ item: r }) => {
-          const inset = 10 + Math.min(5, r.depth) * 9;
+          const inset = spacious && flat ? 12 : 6 + Math.min(5, r.depth) * 13;
           const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
           const context =
             Platform.OS === "web"
@@ -154,68 +164,102 @@ export function Files({
             const canOpen = r.kind === "folder" && rollback && r.rollback.length > 0;
             const open = !closed.has(r.key);
             const tone =
-              r.kind === "folder"
-                ? c.foregroundMuted
-                : r.indexed
-                  ? c.statusSuccess
-                  : r.label === "conflict"
-                    ? c.statusDanger
-                    : r.label === "untracked"
-                      ? c.statusWarning
-                      : c.link;
+              r.label === "conflict" ? c.statusDanger : r.kind === "group" ? c.foreground : c.foregroundMuted;
             const name =
               r.kind === "group" ? t(r.label as "staged" | "unstaged" | "untracked" | "conflict") : r.label;
-            return (
+            const group = r.kind === "group" && r.label !== "conflict" && !check && !!stageGroup;
+            const action = group && (
               <Pressable
-                {...(canOpen ? context : {})}
-                onLongPress={
-                  canOpen && Platform.OS !== "web"
-                    ? (e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)
-                    : undefined
+                accessibilityRole={spacious ? "checkbox" : "button"}
+                accessibilityState={{ checked: spacious ? r.indexed : undefined, disabled: busy }}
+                accessibilityLabel={
+                  `${t(r.indexed ? "unstage" : "stage")} · ${name} (${r.count})`
                 }
-                accessibilityRole="button"
-                accessibilityState={{ expanded: open }}
-                accessibilityLabel={name}
-                onPress={() => {
-                  const next = new Set(closed);
-                  if (!next.delete(r.key)) next.add(r.key);
-                  setClosed(next);
-                }}
+                disabled={busy}
+                style={{ padding: 6, opacity: busy ? 0.5 : 1 }}
+                onPress={() => stageGroup(r.entries.map((entry) => entry.path), !r.indexed)}
+              >
+                <Icon
+                  name={spacious ? (r.indexed ? "SquareCheck" : "Square") : r.indexed ? "Minus" : "Plus"}
+                  color={spacious && r.indexed ? c.link : c.foregroundMuted}
+                  size={16}
+                />
+              </Pressable>
+            );
+            return (
+              <View
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 6,
-                  paddingLeft: inset,
-                  paddingRight: 8,
-                  minHeight: r.kind === "group" ? 36 : 29,
-                  marginHorizontal: 5,
-                  borderRadius: 8,
-                  backgroundColor: menu?.key === r.key ? c.surface2 : undefined,
+                  paddingHorizontal: spacious ? 6 : 5,
+                  ...(r.kind === "group" && {
+                    borderTopWidth: r.key === rows[0].key ? 0 : 1,
+                    borderColor: c.border,
+                    marginTop: r.key === rows[0].key ? 0 : 5,
+                  }),
                 }}
               >
-                <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={tone} />
-                {r.kind === "folder" && (
-                  <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
-                )}
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="middle"
-                  style={{
-                    fontFamily: sans,
-                    fontSize: r.kind === "group" ? size : size - 1,
-                    color: tone,
-                    fontWeight: r.kind === "group" ? "600" : "400",
-                    flexShrink: 1,
+                {spacious && action}
+                <Pressable
+                  {...(canOpen ? context : {})}
+                  onLongPress={
+                    canOpen && Platform.OS !== "web"
+                      ? (e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)
+                      : undefined
+                  }
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: open }}
+                  accessibilityLabel={name}
+                  onPress={() => {
+                    const next = new Set(closed);
+                    if (!next.delete(r.key)) next.add(r.key);
+                    setClosed(next);
                   }}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    flex: 1,
+                    paddingStart: spacious && group ? 2 : inset,
+                    paddingEnd: 8,
+                    minHeight: r.kind === "group" ? 35 : 28,
+                    borderRadius: 4,
+                    backgroundColor: menu?.key === r.key || pressed || hovered ? c.surface2 : undefined,
+                  })}
                 >
-                  {name}
-                </Text>
-                {r.kind === "group" ? (
-                  <Badge color={tone}>{r.count}</Badge>
-                ) : (
-                  <Label color={c.foregroundMuted}> {r.count}</Label>
-                )}
-              </Pressable>
+                  {!(spacious && group) && (
+                    <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+                  )}
+                  {r.kind === "folder" && (
+                    <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="middle"
+                    style={{
+                      fontFamily: sans,
+                      fontSize: r.kind === "group" ? size : size - 1,
+                      color: tone,
+                      fontWeight: r.kind === "group" ? "600" : "400",
+                      flexShrink: 1,
+                    }}
+                  >
+                    {name}
+                  </Text>
+                  <Label color={c.foregroundMuted}>{r.count}</Label>
+                  {spacious && group && (
+                    <>
+                      <View style={{ flexGrow: 1 }} />
+                      <Icon
+                        name={open ? "ChevronDown" : "ChevronRight"}
+                        size={14}
+                        color={c.foregroundMuted}
+                      />
+                    </>
+                  )}
+                </Pressable>
+                {!spacious && action}
+              </View>
             );
           }
           const f = r.file,
@@ -231,6 +275,8 @@ export function Files({
                     ? [t("delete"), c.statusDanger]
                     : [t("modified"), c.link];
           const action = t(stageAction(f, r.indexed));
+          const stageBox = spacious && !check && r.status !== "U" && stage;
+          const marked = check ? checked?.includes(f.path) : r.indexed;
           const icon = fileType(r.label);
           const tint = c[fileTones[icon]];
           return (
@@ -239,36 +285,40 @@ export function Files({
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingLeft: inset,
-                paddingRight: 4,
-                minHeight: 36,
-                marginHorizontal: 7,
-                marginVertical: 1,
-                borderRadius: 9,
-                borderWidth: 1,
-                borderColor: active ? c.link + "30" : "transparent",
+                paddingStart: spacious && flat && (stageBox || check) ? 6 : inset,
+                paddingEnd: spacious ? 8 : 3,
+                minHeight: spacious ? 40 : 29,
+                marginHorizontal: spacious ? 0 : 5,
+                borderRadius: spacious ? 0 : 4,
                 backgroundColor: active ? c.selected : menu?.key === r.key ? c.surface2 : undefined,
               }}
             >
-              {active && (
+              {spacious && active && (
                 <View
                   style={{
                     position: "absolute",
                     start: 0,
-                    top: 7,
-                    bottom: 7,
+                    top: 0,
+                    bottom: 0,
                     width: 3,
                     borderRadius: 2,
                     backgroundColor: c.link,
                   }}
                 />
               )}
-              {check && r.status !== "U" && (
-                <Pressable onPress={() => check(f.path)} style={{ padding: 4 }}>
+              {(check || stageBox) && r.status !== "U" && (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: !!marked, disabled: busy }}
+                  accessibilityLabel={check ? f.path : action + " " + f.path}
+                  disabled={busy}
+                  onPress={() => (check ? check(f.path) : stage?.(f, !r.indexed))}
+                  style={{ padding: 6, marginEnd: 3, opacity: busy ? 0.5 : 1 }}
+                >
                   <Icon
-                    name={checked?.includes(f.path) ? "SquareCheck" : "Square"}
-                    size={15}
-                    color={c.accent}
+                    name={marked ? "SquareCheck" : "Square"}
+                    size={16}
+                    color={marked ? c.link : c.foregroundMuted}
                   />
                 </Pressable>
               )}
@@ -286,24 +336,23 @@ export function Files({
                   ...fill,
                   flexDirection: "row",
                   alignItems: "center",
-                  minHeight: 34,
-                  paddingVertical: 4,
+                  minHeight: spacious ? 39 : 29,
+                  paddingVertical: 2,
                   gap: 8,
                   borderRadius: 7,
                   backgroundColor: !active && (pressed || hovered) ? c.surface2 : undefined,
                 })}
               >
-                <View style={{ padding: 4, backgroundColor: tint + "17", borderRadius: 6 }}>
-                  <Icon name={icon} color={tint} size={15} />
-                </View>
-                <View style={fill}>
+                <Icon name={icon} color={tint} size={16} />
+                <View style={{ ...fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Text
                     numberOfLines={1}
                     ellipsizeMode="middle"
                     style={{
+                      flexShrink: 1,
                       fontSize: size,
                       fontFamily: sans,
-                      color: active ? c.link : c.foreground,
+                      color: c.foreground,
                       fontWeight: active ? "600" : "400",
                       textDecorationLine: r.status === "D" ? "line-through" : "none",
                     }}
@@ -314,7 +363,12 @@ export function Files({
                     <Text
                       numberOfLines={1}
                       ellipsizeMode="head"
-                      style={{ fontSize: size - 2, fontFamily: sans, color: c.foregroundMuted }}
+                      style={{
+                        maxWidth: "40%",
+                        fontSize: size - 2,
+                        fontFamily: sans,
+                        color: c.foregroundMuted,
+                      }}
                     >
                       {r.parent}
                     </Text>
@@ -337,28 +391,27 @@ export function Files({
                 accessibilityRole="button"
                 accessibilityLabel={t("fileActions") + " " + f.path}
                 onPress={(e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)}
-                style={{ padding: 5 }}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                  backgroundColor: pressed || hovered ? c.surface2 : undefined,
+                  borderRadius: 4,
+                  padding: 4,
+                  marginHorizontal: 5,
+                })}
               >
                 <Icon name="Ellipsis" size={15} color={c.foregroundMuted} />
               </Pressable>
-              {stage && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={action + " " + f.path}
+              {stage && !stageBox && (
+                <Btn
+                  compact
+                  iconOnly
+                  label={action + " " + f.path}
+                  icon={r.status === "U" ? "TriangleAlert" : r.indexed ? "Minus" : "Plus"}
+                  color={r.status === "U" ? c.statusDanger : r.indexed ? c.foreground : c.statusSuccess}
                   disabled={busy}
-                  onPress={() => stage(f, !r.indexed)}
-                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-                    padding: 5,
-                    borderRadius: 4,
-                    backgroundColor: pressed || hovered ? c.surface2 : undefined,
-                  })}
+                  on={() => stage(f, !r.indexed)}
                 >
-                  <Icon
-                    name={r.status === "U" ? "TriangleAlert" : r.indexed ? "Minus" : "Plus"}
-                    size={16}
-                    color={c.foregroundMuted}
-                  />
-                </Pressable>
+                  {action}
+                </Btn>
               )}
             </View>
           );
@@ -384,7 +437,7 @@ export function Files({
             <Label color={c.foregroundMuted}>{menu.label}</Label>
           </View>
           {menu.kind === "folder" ? (
-            item(t("rollback") + "…", "Undo", () => rollback?.(menu.rollback, menu.path), busy)
+            item(t("rollback") + "…", "Undo", () => rollback?.(menu.rollback, menu.path), busy, true)
           ) : (
             <>
               {item(t("showDiff"), "GitCompare", () => openDiff(menu.file, menu.indexed))}
@@ -398,8 +451,8 @@ export function Files({
               {item(t("copyRelativePath"), "Copy", () => {
                 void copyText(menu.file.path).catch(() => toast.error(t("copyFailed")));
               })}
-              {extra?.(menu.file, menu.indexed).map(([title, icon, action]) => (
-                <View key={title}>{item(title, icon, action, busy)}</View>
+              {extra?.(menu.file, menu.indexed).map(([title, icon, action, danger]) => (
+                <View key={title}>{item(title, icon, action, busy, danger)}</View>
               ))}
             </>
           )}

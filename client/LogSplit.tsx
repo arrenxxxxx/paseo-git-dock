@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View, type ViewStyle } from "react-native";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useLabels } from "./i18n";
-import { Bar, fill, useColors } from "./ui";
+import { Bar, controlStyle, fill, useColors } from "./ui";
 
 export function LogSplit({
   log,
@@ -86,10 +86,9 @@ export function LogSplit({
               accessibilityRole="button"
               accessibilityLabel={t("closeCommitDetails")}
               onPress={close}
-              style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-                padding: 7,
-                borderRadius: 5,
-                backgroundColor: pressed || hovered ? c.surface2 : undefined,
+              style={(state) => ({
+                ...controlStyle(c, state),
+                padding: 6,
               })}
             >
               <Icon name="X" size={16} color={c.foreground} />

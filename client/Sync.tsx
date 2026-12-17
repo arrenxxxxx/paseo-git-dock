@@ -43,7 +43,7 @@ export function Init({
       title={t("getProject")}
       close={close}
       actions={
-        <Btn active disabled={busy || (!!url && !folder)} on={() => void submit()}>
+        <Btn primary disabled={busy || (!!url && !folder)} on={() => void submit()}>
           {busy ? t("working") + "…" : url ? t("clone") : t("initializeGitRepository")}
         </Btn>
       }
@@ -113,7 +113,12 @@ export function Sync({
       actions={
         <>
           <Btn on={close}>{t("cancel")}</Btn>
-          <Btn active danger={force} disabled={!remote || (p.kind !== "fetch" && !branch.trim())} on={submit}>
+          <Btn
+            primary
+            danger={force}
+            disabled={!remote || (p.kind !== "fetch" && !branch.trim())}
+            on={submit}
+          >
             {force ? t("forcePushWithLease") : title}
           </Btn>
         </>
@@ -169,7 +174,7 @@ export function Sync({
             </>
           ) : (
             <>
-              <Bar>
+              <Bar wrap>
                 {(["ff-only", "merge", "rebase"] as const).map((x, i) => (
                   <Btn key={x} active={x === method} on={() => choose(x)}>
                     {[t("fastForwardOnly"), t("merge"), t("rebaseLabel")][i]}
@@ -237,7 +242,7 @@ export function Manage({ dock, trees }: { dock: DockActions; trees: boolean }) {
           <Field value={name} set={set} hint={t("newWorkspaceFolder")} />
           <Field value={value} set={write} hint={t("newBranchBlankToDetach")} />
           <Btn
-            active
+            primary
             disabled={!name || r.head === "(initial)"}
             on={() =>
               run(t("newWorktree"), {
@@ -314,7 +319,7 @@ export function Manage({ dock, trees }: { dock: DockActions; trees: boolean }) {
             </Bar>
           ) : (
             <Btn
-              active
+              primary
               disabled={!name || !value}
               on={() => run(t("addRemote"), { kind: "remoteAdd", remote: name, url: value })}
             >

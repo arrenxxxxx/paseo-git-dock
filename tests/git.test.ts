@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { apply } from "../server/actions";
 import { logGraph } from "../client/log-graph";
+import { splitPatch, withContext } from "../client/diff-model";
 import {
   git,
   changes,
@@ -14,6 +15,7 @@ import {
   references,
   status,
   diff,
+  diffBase,
   digest,
 } from "../server/git";
 import { run, patch, type Operation } from "../shared/api";
@@ -59,6 +61,7 @@ test("scan depth is workspace-specific and stops at .git directories and files",
   const handlers = new Map<string, Function>();
   const settings = discovery.schema.parse({ depths: { shallow: 0, medium: 2, deep: 4 } });
   contribute({
+    addHook: () => {},
     registerSettings: () => ({ read: async () => ({ status: "ready", values: settings }) }),
     handle: (rpc: { name: string }, handle: Function) => handlers.set(rpc.name, handle),
   } as any);
@@ -140,7 +143,7 @@ test("workspace scope, unborn branch, untracked, partial staging and stale resto
 test("divergent tips vs merge base, log graph, linked worktree, merge and delete", async (t) => {
   const { root, dir, file, g, write, act, state } = await setup(t);
   await g("add", ".");
-  await g("commit", "-m", "initial");
+  await g("commit", "--date=2025-03-04T00:07:09+09:00", "-m", "initial");
   const base = (await state()).head;
   await act({ kind: "new", name: "feature", from: base });
   await write(file, "feature\n");
@@ -165,6 +168,7 @@ test("divergent tips vs merge base, log graph, linked worktree, merge and delete
   assert.deepEqual(rows[0].parents.split(" "), [left, right]);
   assert.deepEqual(rows[0].edges.map((e) => e.to), [0, 1]);
   assert.equal(rows.at(-1)?.id, base);
+  assert.equal(rows.at(-1)?.date, "2025-03-04 00:07:09");
   assert.equal(rows.at(-1)?.edges.length, 0);
   for (let i = 0; i < rows.length - 1; i++) {
     const incoming = rows[i + 1].incoming;
@@ -490,4 +494,36 @@ test("comparison undo keeps the full stack and preflights all files before undoi
   assert.equal(await read(file), "working\n");
   assert.equal(await g("show", ":" + file), "already staged\n");
   await assert.rejects(act({ kind: "undoBlock", token: top }), /undoExpired/);
+});
+
+test("fold unchanged lines around insertions and deletions without shifting patch IDs", async (t) => {
+  const { dir, g, file, write } = await setup(t);
+  const lines = Array.from({ length: 80 }, (_, i) => "line " + (i + 1));
+  const original = lines.join("\n") + "\n";
+  await write(file, original);
+  await g("add", ".");
+  lines.splice(65, 1);
+  lines.splice(32, 0, "inserted");
+  await write(file, lines.join("\n") + "\n");
+  const patchText = await diff(dir, file, false);
+  const base = await diffBase(dir, patchText);
+  assert.equal(base, original);
+  for (const split of [true, false]) {
+    const rows = splitPatch(patchText, split);
+    const closed = withContext(rows, 0, base, [], split);
+    assert.deepEqual(closed.flatMap(r => r.gap ?? []), [
+      { a: 1, b: 1, count: 29 },
+      { a: 36, b: 37, count: 27 },
+      { a: 70, b: 70, count: 11 },
+    ]);
+    const open = withContext(rows, 0, base, [36], split);
+    assert.equal(open.length, closed.length + 27);
+    const first = open.find(r => r.left?.b === 37);
+    assert.equal(first?.left?.text, "line 36");
+    assert.equal(first?.right?.b, split ? 37 : undefined);
+    assert.equal(open.find(r => r.left?.b === 63)?.left?.text, "line 62");
+    const last = open.filter(r => r.header).at(-1)!;
+    assert.equal(rows[last.offset!].header, last.header);
+    assert.deepEqual(open.flatMap(r => r.block ?? []), closed.flatMap(r => r.block ?? []));
+  }
 });

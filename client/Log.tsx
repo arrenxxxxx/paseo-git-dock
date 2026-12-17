@@ -6,14 +6,23 @@ import { FlatList } from "@getpaseo/plugin/client/ui";
 import { Bar, Btn, Label, Field, Note, useColors, fill } from "./ui";
 import { logGraph } from "./log-graph";
 
-const rowHeight = 32;
-const half = rowHeight / 2;
 type GraphRow = ReturnType<typeof logGraph>["rows"][number];
 
-function Graph({ row, columns }: { row: GraphRow; columns: number }) {
+function Graph({
+  row,
+  columns,
+  rowHeight,
+  span,
+}: {
+  row: GraphRow;
+  columns: number;
+  rowHeight: number;
+  span: number;
+}) {
   const c = useColors();
+  const half = rowHeight / 2;
   const colors = [c.link, c.statusSuccess, c.violet, c.statusWarning, c.statusDanger];
-  const pitch = Math.min(18, 160 / Math.max(1, columns - 1));
+  const pitch = Math.min(18, span / Math.max(1, columns - 1));
   const x = (column: number) => 7 + column * pitch;
   return (
     <View style={{ width: x(columns - 1) + 7, height: rowHeight, direction: "ltr" }}>
@@ -85,8 +94,11 @@ export function Log({
   const c = useColors(),
     [filter, set] = useState("");
   const { rows, columns } = useMemo(() => logGraph(raw, filter), [raw, filter]);
+  const [width, setWidth] = useState(0);
+  const compact = width > 0 && width < 680;
+  const rowHeight = compact ? 52 : 34;
   return (
-    <View style={fill}>
+    <View style={fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <Field search value={filter} set={set} hint={t("searchLoadedCommitsAuthorsBranches")} />
       <FlatList
         data={rows}
@@ -94,6 +106,11 @@ export function Log({
         ListEmptyComponent={<Note>{t("noMatchingCommits")}</Note>}
         renderItem={({ item }) => {
           const { id, date, author, refs, subject } = item;
+          const shortId = (
+            <Label code color={c.violet}>
+              {id.slice(0, 8)}
+            </Label>
+          );
           return (
             <Pressable
               {...(menu
@@ -106,6 +123,7 @@ export function Log({
                   }
                 : {})}
               accessibilityState={{ selected: id === hash }}
+              accessibilityRole="button"
               onPress={() => select(id)}
               style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
                 flexDirection: "row",
@@ -118,17 +136,45 @@ export function Log({
                 backgroundColor: id === hash ? c.selected : pressed || hovered ? c.surface2 : undefined,
               })}
             >
-              <Graph row={item} columns={columns} />
-              <Label grow bold={id === hash}>
-                {refs && <Label color={c.statusSuccess}>{refs} </Label>}
-                {subject}
-              </Label>
-              <Label color={c.foregroundMuted}>
-                {author.slice(0, 14)} {date}
-              </Label>
-              <Label code color={c.violet}>
-                {id.slice(0, 8)}
-              </Label>
+              <Graph row={item} columns={columns} rowHeight={rowHeight} span={compact ? width * 0.18 : 160} />
+              <View
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  flexDirection: compact ? "column" : "row",
+                  gap: compact ? 3 : 10,
+                }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, ...(!compact && fill) }}>
+                  <Label grow bold={id === hash}>
+                    {subject}
+                  </Label>
+                  {compact && shortId}
+                </View>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 9,
+                    maxWidth: compact ? "100%" : "60%",
+                  }}
+                >
+                  {!!refs && (
+                    <View style={{ flexShrink: 1, minWidth: 0 }}>
+                      <Label color={c.statusSuccess}>{refs}</Label>
+                    </View>
+                  )}
+                  <View style={{ flexShrink: 1, minWidth: 0 }}>
+                    <Label color={c.foregroundMuted}>{author.slice(0, 14)}</Label>
+                  </View>
+                  <View style={{ flexShrink: 0, marginStart: compact ? "auto" : 0 }}>
+                    <Label code color={c.foregroundMuted}>
+                      {date}
+                    </Label>
+                  </View>
+                  {!compact && shortId}
+                </View>
+              </View>
             </Pressable>
           );
         }}

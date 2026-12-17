@@ -75,7 +75,8 @@ export function BranchList({
         side
           ? {
               ...fill,
-              width: 212,
+              width: 248,
+              backgroundColor: c.surface1,
               flex: undefined,
               borderRightWidth: 1,
               borderColor: c.border,
@@ -92,13 +93,17 @@ export function BranchList({
         autoFocus={!!close && Platform.OS === "web"}
         onEscape={close}
       />
-      <Strip>
+      <Bar wrap>
         {target === "branch" && current && (
           <Btn icon="Plus" on={() => show({ kind: "new", from: current })}>
             {t("newBranch")}
           </Btn>
         )}
-        {target === "log" && <Btn active={!dock.logTip} on={() => dock.history()}>{t("allBranches")}</Btn>}
+        {target === "log" && (
+          <Btn active={!dock.logTip} on={() => dock.history()}>
+            {t("allBranches")}
+          </Btn>
+        )}
         <Btn icon="FolderTree" on={() => toggle(!group)} active={group}>
           {t("byPrefix")}
         </Btn>
@@ -113,7 +118,7 @@ export function BranchList({
             {locale === "zh-CN" ? "Fetch" : t("fetch")}
           </Btn>
         )}
-      </Strip>
+      </Bar>
       <FlatList
         data={rows}
         keyboardShouldPersistTaps="handled"
@@ -164,11 +169,23 @@ export function BranchList({
                 flexDirection: "row",
                 alignItems: "center",
                 paddingStart: inset,
+                paddingEnd: 7,
+                gap: 5,
+                minHeight: 35,
                 backgroundColor: side && active ? c.selected : undefined,
               }}
             >
               {side && active && (
-                <View style={{ position: "absolute", start: 0, width: 3, top: 2, bottom: 2, backgroundColor: c.link }} />
+                <View
+                  style={{
+                    position: "absolute",
+                    start: 0,
+                    width: 3,
+                    top: 2,
+                    bottom: 2,
+                    backgroundColor: c.link,
+                  }}
+                />
               )}
               <View style={fill}>
                 <MenuRow
@@ -180,12 +197,24 @@ export function BranchList({
                 />
               </View>
               {!side && (
-                <Btn active={dock.favorites.includes(x.ref)} on={() => dock.favorite(x.ref)}>
+                <Btn
+                  compact
+                  label={t("favorite") + " · " + x.name}
+                  active={dock.favorites.includes(x.ref)}
+                  on={() => dock.favorite(x.ref)}
+                >
                   {dock.favorites.includes(x.ref) ? "★" : "☆"}
                 </Btn>
               )}
               {side && (
-                <MenuButton on={(anchor) => show({ kind: "branch", branch: x, anchor })}>···</MenuButton>
+                <MenuButton
+                  iconOnly
+                  icon="Ellipsis"
+                  label={t("more") + " · " + x.name}
+                  on={(anchor) => show({ kind: "branch", branch: x, anchor })}
+                >
+                  {t("more")}
+                </MenuButton>
               )}
             </View>
           );
@@ -239,6 +268,7 @@ export function BranchDialog({
             <Btn on={() => show({ kind: "worktrees" })}>{t("worktrees")}</Btn>
             {merged.length > 0 && (
               <Btn
+                danger
                 on={() =>
                   plan(
                     t("cleanMergedBranches"),
@@ -265,7 +295,8 @@ export function BranchDialog({
           <>
             <Btn on={close}>{t("cancel")}</Btn>
             <Btn
-              active
+              primary
+              danger={tag && force}
               disabled={!name.trim()}
               on={() =>
                 run(

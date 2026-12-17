@@ -1,16 +1,19 @@
 {
   "name": "paseo-git-dock",
-  "description": "Git GUI for Paseo with side-by-side diffs, line-by-line staging, commit history, branch comparison and merge conflict resolution across multiple repositories.",
+  "description": "Review diffs in Paseo chat, stage individual lines, commit, compare branches and resolve conflicts across multiple Git repositories.",
   "keywords": [
     "paseo", "paseo-plugin", "git", "git-client", "git-gui", "git-diff",
     "diff", "diff-viewer", "git-history", "staging", "worktree", "merge-conflicts"
   ],
-  "version": "0.2.1",
+  "version": "0.3.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
     "assets/",
+    "README.en.md",
+    "docs/images/arrows-*.svg",
+    "docs/images/compare-*.svg",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",

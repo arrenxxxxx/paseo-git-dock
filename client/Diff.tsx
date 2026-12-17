@@ -1,13 +1,18 @@
 import { useLabels } from "./i18n";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { View, Text, Pressable } from "react-native";
-import { FlatList, Icon } from "@getpaseo/plugin/client/ui";
-import type { Arrows } from "./BlockActions";
-import { Strip, Badge, Btn, Label, Note, useColors, fill, mono } from "./ui";
-
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Platform, View, Text, Pressable } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
-import { defaults, diffColors, ink, themeMode, type Palette } from "./diff-colors";
-import { inlineChanges, splitPatch, type Line, type Pair } from "./diff-model";
+import { FlatList, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
+import type { Arrows } from "./BlockActions";
+import { Bar, Strip, Badge, Btn, Divider, Label, Note, Theme, useColors, fill, mono } from "./ui";
+
+import { diffColors, ink, type Palette } from "./diff-colors";
+import { inlineChanges, splitPatch, withContext, type Line, type Pair } from "./diff-model";
+
+function bridgeWidth(split: boolean, arrows?: Arrows) {
+  const size = split ? 20 : 26;
+  return arrows ? 4 + size + (arrows.left ? size + 3 : 0) : split ? 20 : 0;
+}
 
 function Bridge({
   pair,
@@ -22,8 +27,8 @@ function Bridge({
 }) {
   const { t } = useLabels();
   const c = useColors();
-  const size = split ? 20 : 30;
-  const width = arrows ? size * (arrows.left ? 2 : 1) : 20;
+  const size = split ? 20 : 26;
+  const width = bridgeWidth(split, arrows);
   const { left, right, block } = pair;
   // The first row and continuations share the same band, even when code wraps.
   const context = !split || left?.kind === " ";
@@ -34,9 +39,10 @@ function Bridge({
       : !right
         ? colors.deleted
         : colors.connector;
-  const foreground = ink(background, c.foregroundMuted);
   function button(action: Arrows["right"], icon: string) {
     if (!arrows || !block) return null;
+    const tone =
+      action === "overwriteBlock" ? c.statusDanger : action === "stageBlock" ? c.statusSuccess : c.link;
     return (
       <Pressable
         accessibilityRole="button"
@@ -48,13 +54,14 @@ function Bridge({
           height: size,
           justifyContent: "center",
           alignItems: "center",
-          backgroundColor:
-            pressed || hovered ? ink(background, "#000000") + (pressed ? "33" : "1A") : "transparent",
-          opacity: arrows.disabled ? 0.4 : pressed || hovered ? 1 : 0.8,
-          borderRadius: 3,
+          borderWidth: 1,
+          borderColor: pressed || hovered ? tone : c.controlBorder,
+          backgroundColor: pressed || hovered ? c.surface2 : c.control,
+          opacity: arrows.disabled ? 0.45 : 1,
+          borderRadius: 4,
         })}
       >
-        <Icon name={icon} size={split ? 14 : 16} color={foreground} />
+        <Icon name={icon} size={split ? 14 : 16} color={tone} />
       </Pressable>
     );
   }
@@ -63,6 +70,9 @@ function Bridge({
       style={{
         width,
         flexDirection: "row",
+        justifyContent: "center",
+        gap: 3,
+        paddingTop: split ? 2 : 0,
         backgroundColor: background,
         borderLeftWidth: split && context ? 1 : 0,
         borderRightWidth: split && context ? 1 : 0,
@@ -75,6 +85,35 @@ function Bridge({
   );
 }
 
+// Highlight common tokens only. Keep long/minified lines cheap and preserve every character.
+const token =
+  /(\/\/.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|\b(import|from|type|const|let|var|export|class|function|return|if|else|async|await|new|interface|private|public|void|static|for|while|true|false|null|def|package|using|func|fn|int|string|boolean|number)\b|\b(\w+)(?=\()|\b(\d+)\b/g;
+function tokens(text: string, c: ReturnType<typeof useColors>, background: string) {
+  if (text.length > 512) return text;
+  const parts: ReactNode[] = [];
+  let end = 0;
+  for (const match of text.matchAll(token)) {
+    const [word, quoted, keyword, call] = match;
+    const tone = quoted
+      ? word.startsWith("//")
+        ? c.foregroundMuted
+        : c.statusSuccess
+      : keyword
+        ? c.violet
+        : call
+          ? c.link
+          : c.statusWarning;
+    parts.push(
+      text.slice(end, match.index),
+      <Text key={match.index} style={{ color: ink(background, tone) }}>
+        {word}
+      </Text>,
+    );
+    end = match.index + word.length;
+  }
+  return end ? [...parts, text.slice(end)] : text;
+}
+
 export function CodeRow({
   pair,
   colors,
@@ -82,7 +121,11 @@ export function CodeRow({
   selected,
   choose,
   arrows,
+  highlight,
+  columns,
 }: {
+  columns?: { left: number; right: number; measure: (side: "left" | "right", width: number) => void };
+  highlight?: boolean;
   pair: Pair;
   colors: Palette;
   split: boolean;
@@ -91,8 +134,11 @@ export function CodeRow({
   arrows?: Arrows;
 }) {
   const { t } = useLabels();
-  const c = useColors();
+  const { colors: c, fontSize } = useContext(Theme);
+  const size = fontSize?.code ?? 13;
+  const lineHeight = Math.max(20, Math.ceil(size * 1.5));
   function cell(line: Line | undefined, right: boolean) {
+    const side = right ? "right" : "left";
     const add = line?.kind === "+",
       del = line?.kind === "-";
     const row =
@@ -110,10 +156,16 @@ export function CodeRow({
         ? inlineChanges(line.text, line.peer)
         : [{ text: line?.text ?? "", changed: false }];
     const foreground = ink(row, c.foreground);
+    const numbers = split ? [right ? line?.b : line?.a] : [line?.a, line?.b];
+    const gutter = active
+      ? c.accentForeground
+      : ink(row, add ? c.statusSuccess : del ? c.statusDanger : c.foregroundMuted);
+    const numberStyle = { fontFamily: mono, fontSize: size - 1, lineHeight, color: gutter };
     return (
       <View
         style={{
           ...fill,
+          minWidth: columns?.[side] ?? 0,
           flexDirection: "row",
           alignItems: "flex-start",
           backgroundColor: row,
@@ -121,40 +173,54 @@ export function CodeRow({
         }}
       >
         <Pressable
+          accessibilityRole={choose && (add || del) ? "checkbox" : undefined}
+          accessibilityState={choose && (add || del) ? { checked: !!active } : undefined}
           disabled={!choose || !line || (!add && !del)}
           accessibilityLabel={line ? t("selectDiffLine") + " " + line.id : undefined}
           onPress={() => line && choose?.([line.id])}
           style={{
+            flexDirection: "row",
             backgroundColor: active ? c.accent : undefined,
             borderLeftWidth: 3,
             borderColor: add || del ? emphasis : row,
           }}
         >
-          <Text
-            style={{
-              fontFamily: mono,
-              fontSize: 12,
-              lineHeight: 20,
-              width: split ? 52 : 83,
-              color: active
-                ? c.accentForeground
-                : ink(row, add ? c.statusSuccess : del ? c.statusDanger : c.foregroundMuted),
-              textAlign: "right",
-              paddingRight: 7,
-            }}
-          >
-            {line
-              ? (split ? (right ? line.b : line.a) : [line.a ?? "", line.b ?? ""].join(" ")) + " " + line.kind
-              : ""}
+          {numbers.map((n, i) => (
+            <Text
+              key={i}
+              style={{
+                ...numberStyle,
+                minWidth: Math.ceil(size * (split ? 2.9 : 2.6)),
+                textAlign: "right",
+                paddingRight: 5,
+              }}
+            >
+              {n ?? ""}
+            </Text>
+          ))}
+          <Text style={{ ...numberStyle, width: Math.ceil(size * 1.4), textAlign: "center" }}>
+            {line?.kind ?? ""}
           </Text>
         </Pressable>
         <Text
+          key={columns ? "single" : "wrapped"}
           selectable
+          onLayout={
+            columns &&
+            (({ nativeEvent: { layout } }) => {
+              // Include the actual gutter, tab expansion and fallback fonts in the scroll extent.
+              columns.measure(side, Math.ceil(layout.x + layout.width));
+            })
+          }
           style={{
             fontFamily: mono,
-            fontSize: 13,
-            lineHeight: 20,
-            flex: 1,
+            fontSize: size,
+            lineHeight,
+            flexGrow: columns ? 0 : 1,
+            flexBasis: columns ? "auto" : 0,
+            flexShrink: 0,
+            // Let long unbroken values shrink to the code column before wrapping.
+            minWidth: 0,
             paddingHorizontal: 5,
             color: foreground,
           }}
@@ -165,6 +231,8 @@ export function CodeRow({
                   <Text key={i} style={{ backgroundColor: emphasis, color: ink(emphasis, c.foreground) }}>
                     {span.text.replaceAll("\t", "    ")}
                   </Text>
+                ) : highlight ? (
+                  tokens(span.text.replaceAll("\t", "    "), c, row)
                 ) : (
                   span.text.replaceAll("\t", "    ")
                 ),
@@ -190,6 +258,7 @@ export function CodeRow({
 
 export function Diff({
   text,
+  base,
   path,
   controls,
   status,
@@ -199,6 +268,7 @@ export function Diff({
   arrows,
 }: {
   text: string;
+  base?: string;
   path: string;
   controls?: ReactNode;
   status?: "conflict" | "staged" | "unstaged";
@@ -217,13 +287,17 @@ export function Diff({
         : [...new Set([...selected, ...ids])],
     );
   const [space, ignore] = useState(false);
-  const c = useColors(),
-    [inline, toggle] = useState(false),
-    [pos, setPos] = useState(0);
-  const split = !inline && !narrow;
   const settings = useSettings(diffColors);
-  const saved = settings.status === "ready" ? settings.values : undefined;
-  const colors = (saved ?? defaults)[themeMode(c.surface0, saved?.mode)];
+  const wrap = settings.status !== "ready" || settings.values.wrapLines;
+  const { colors: c, spacious } = useContext(Theme);
+  const [width, setWidth] = useState(0);
+  const [views, toggle] = useState({ compact: false, spacious: true }),
+    [pos, setPos] = useState(0);
+  const layout = spacious ? "spacious" : "compact";
+  const split = !views[layout] && !narrow;
+  const wide = width >= (spacious ? 900 : 800) && !narrow;
+  const highlight = /\.(?:[cm]?[jt]sx?|go|rs|java|kt|swift|c|cc|cpp|cs|h|py|php|json)$/i.test(path);
+  const colors = c.diff;
   const rows = useMemo(() => splitPatch(text, split, space), [text, split, space]);
   const { hunks, added, deleted } = useMemo(() => {
     const hunks: number[] = [];
@@ -241,26 +315,195 @@ export function Diff({
     setPos((n) => Math.min(n, Math.max(0, hunks.length - 1)));
   }, [text, hunks.length]);
   const start = hunks[pos] ?? 0;
+  const [open, setOpen] = useState<number[]>([]);
+  useEffect(() => setOpen([]), [text]);
+  const visible = useMemo(
+    () => withContext(rows, start, base, open, split),
+    [rows, start, base, open, split],
+  );
+  // Widths belong to the current patch and view. Remount measured rows when either changes.
+  const [extent, setExtent] = useState({ rows, start, left: 0, right: 0, version: 0 });
+  if (extent.rows !== rows || extent.start !== start) {
+    setExtent({ rows, start, left: 0, right: 0, version: extent.version + 1 });
+  }
+  const bridge = bridgeWidth(split, arrows);
+  const half = Math.max(0, (width - bridge) / 2);
+  const minimum = split && Math.max(extent.left, extent.right) > half ? half : 0;
+  const columns = wrap
+    ? undefined
+    : {
+        left: split ? Math.max(minimum, extent.left) : extent.left,
+        right: split ? Math.max(minimum, extent.right) : 0,
+        measure(side: "left" | "right", size: number) {
+          if (size > extent[side])
+            setExtent((prev) =>
+              prev.version === extent.version && size > prev[side] ? { ...prev, [side]: size } : prev,
+            );
+        },
+      };
+  const contentWidth = columns ? columns.left + bridge + columns.right : 0;
+  // On desktop, keep both scrollbars at the viewport edges, even for very long lines.
+  const scrollStyle = Platform.OS === "web" && !wrap ? { overflowX: "auto" } : {};
+  const list = (
+    <FlatList
+      style={{ ...fill, direction: "ltr", ...scrollStyle }}
+      contentContainerStyle={{ minWidth: contentWidth }}
+      key={extent.version}
+      data={visible}
+      keyExtractor={(row) =>
+        row.gap
+          ? "gap-" + row.gap.a
+          : row.header
+            ? "header-" + row.offset
+            : String(row.left?.id ?? row.right?.id)
+      }
+      ListEmptyComponent={<Note>{t("noTextDifferences")}</Note>}
+      renderItem={({ item }) => {
+        if (item.gap) {
+          const { a, count } = item.gap;
+          const expanded = open.includes(a);
+          const label = t("skippedLines").replace("%d", String(count));
+          return (
+            <View
+              style={{
+                backgroundColor: c.selected,
+                maxWidth: width || undefined,
+                alignItems: "center",
+                paddingVertical: 2,
+              }}
+            >
+              {base === undefined ? (
+                <Label color={c.link}>{label}</Label>
+              ) : (
+                <Btn
+                  compact
+                  color={c.link}
+                  icon={expanded ? "ChevronsDownUp" : "ChevronsUpDown"}
+                  on={() => setOpen((prev) => (expanded ? prev.filter((id) => id !== a) : [...prev, a]))}
+                >
+                  {expanded ? t("collapse") + " · " + count + " " + t("lines") : label}
+                </Btn>
+              )}
+            </View>
+          );
+        }
+        return item.header ? (
+          <View
+            style={{
+              backgroundColor: c.selected,
+              maxWidth: width || undefined,
+              paddingHorizontal: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              minHeight: 34,
+            }}
+          >
+            <Label grow code color={c.link}>
+              {item.header}
+            </Label>
+            {apply && item.header.startsWith("@@") && (
+              <Btn
+                compact
+                on={() => {
+                  const offset = item.offset!;
+                  const ids = rows
+                    .slice(offset + 1, hunks.find((h) => h > offset) ?? rows.length)
+                    .flatMap((r) =>
+                      [r.left, r.right].flatMap((x) => (x && ["-", "+"].includes(x.kind) ? [x.id] : [])),
+                    );
+                  if (ids.length) choose(ids);
+                }}
+              >
+                {t("selectHunk")}
+              </Btn>
+            )}
+          </View>
+        ) : (
+          <CodeRow
+            pair={item}
+            columns={columns}
+            highlight={highlight}
+            colors={colors}
+            split={split}
+            selected={selected}
+            choose={apply ? choose : undefined}
+            arrows={arrows}
+          />
+        );
+      }}
+    />
+  );
+  const tools = (
+    <>
+      {controls}
+      {hunks.length > 1 && (
+        <>
+          <Btn disabled={!pos} on={() => setPos(Math.max(0, pos - 1))}>
+            ↑
+          </Btn>
+          <Label>
+            {pos + 1}/{hunks.length}
+          </Label>
+          <Btn disabled={pos === hunks.length - 1} on={() => setPos(Math.min(hunks.length - 1, pos + 1))}>
+            ↓
+          </Btn>
+        </>
+      )}
+      {!narrow && (
+        <>
+          <Divider />
+          {(["unified", "sideBySide"] as const).map((key, i) => (
+            <Btn
+              key={key}
+              icon={i ? "Columns2" : "Rows2"}
+              iconOnly={!spacious}
+              active={split === !!i}
+              on={() => {
+                toggle({ ...views, [layout]: !i });
+                setPos(0);
+              }}
+            >
+              {t(key)}
+            </Btn>
+          ))}
+        </>
+      )}
+    </>
+  );
   return (
-    <View style={{ ...fill, margin: narrow ? 5 : 12 }}>
+    <View style={fill} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: 10,
-          paddingHorizontal: 5,
-          paddingBottom: 9,
+          gap: 8,
+          paddingHorizontal: narrow ? 8 : 14,
+          minHeight: spacious ? 54 : 49,
+          borderBottomWidth: 1,
+          borderColor: c.border,
         }}
       >
-        <View style={fill}>
+        {!narrow && <Icon name="FileCode2" size={16} color={c.link} />}
+        <View
+          style={{
+            flexShrink: 1,
+            minWidth: 0,
+            maxWidth: wide ? "40%" : undefined,
+            flexDirection: narrow ? "column" : "row",
+            alignItems: narrow ? "flex-start" : "center",
+            gap: 3,
+          }}
+        >
           {path.includes("/") && (
-            <Label code color={c.foregroundMuted}>
-              {path.slice(0, path.lastIndexOf("/") + 1)}
-            </Label>
+            <View style={{ maxWidth: narrow ? "100%" : "43%", flexShrink: 1 }}>
+              <Label code color={c.foregroundMuted}>
+                {path.slice(0, path.lastIndexOf("/") + 1)}
+              </Label>
+            </View>
           )}
-          <Label title bold>
-            {path.slice(path.lastIndexOf("/") + 1)}
-          </Label>
+          <View style={{ flexShrink: 1, maxWidth: "100%" }}>
+            <Label bold>{path.slice(path.lastIndexOf("/") + 1)}</Label>
+          </View>
         </View>
         {status && (
           <Badge
@@ -277,156 +520,92 @@ export function Diff({
             <Label code color={c.statusDanger}>
               −{deleted}
             </Label>
-            {!narrow && (
-              <View
-                style={{ width: 48, height: 6, overflow: "hidden", borderRadius: 3, flexDirection: "row" }}
-              >
-                <View style={{ flex: added, backgroundColor: c.statusSuccess }} />
-                <View style={{ flex: deleted, backgroundColor: c.statusDanger }} />
-              </View>
-            )}
           </View>
         )}
+        <View style={{ flexGrow: 1 }} />
+        {wide && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flexGrow: 0, flexShrink: 1, maxWidth: "65%" }}
+            contentContainerStyle={{ flexGrow: 1, alignItems: "center", justifyContent: "flex-end", gap: 6 }}
+          >
+            {tools}
+          </ScrollView>
+        )}
       </View>
-      <View
-        style={{
-          ...fill,
-          borderWidth: 1,
-          borderColor: c.border,
-          borderRadius: 13,
-          overflow: "hidden",
-          backgroundColor: colors.unchanged,
-        }}
-      >
-        {(controls || hunks.length > 1 || !narrow) && (
-          <Strip>
-            {controls}
-            {hunks.length > 1 && (
-              <>
-                <Btn on={() => setPos(Math.max(0, pos - 1))}>↑</Btn>
-                <Label>
-                  {pos + 1}/{hunks.length}
-                </Label>
-                <Btn on={() => setPos(Math.min(hunks.length - 1, pos + 1))}>↓</Btn>
-              </>
-            )}
-            {!narrow && (
-              <View style={{ flexDirection: "row", backgroundColor: c.input, borderRadius: 9, padding: 2 }}>
-                <Btn
-                  icon="Rows2"
-                  active={!split}
-                  on={() => {
-                    toggle(true);
-                    setPos(0);
-                  }}
-                >
-                  {t("unified")}
-                </Btn>
-                <Btn
-                  icon="Columns2"
-                  active={split}
-                  on={() => {
-                    toggle(false);
-                    setPos(0);
-                  }}
-                >
-                  {t("sideBySide")}
-                </Btn>
-              </View>
-            )}
-          </Strip>
-        )}
-        {(apply || split || arrows) && (
-          <Strip>
-            {arrows?.left && <Label color={c.statusSuccess}>← {t(arrows.left)} </Label>}
-            {arrows && (
-              <Label color={arrows.right === "overwriteBlock" ? c.statusDanger : c.link}>
-                → {t(arrows.right)}
+      <View style={{ ...fill, backgroundColor: colors.unchanged }}>
+        {!wide && (controls || hunks.length > 1 || !narrow) && <Strip>{tools}</Strip>}
+        <Bar wrap>
+          {!selected.length && arrows?.left && <Label color={c.statusSuccess}>← {t(arrows.left)} </Label>}
+          {!selected.length && arrows && (
+            <Label color={arrows.right === "overwriteBlock" ? c.statusDanger : c.link}>
+              → {t(arrows.right)}
+            </Label>
+          )}
+          {!selected.length && arrows && apply && <Divider />}
+          {apply && (
+            <>
+              <Label color={c.foregroundMuted}>
+                {selected.length
+                  ? t("selected") + " " + selected.length + " " + t("lines")
+                  : t("selectLineNumbers")}
               </Label>
-            )}
-            {apply && (
-              <>
-                <Label color={c.foregroundMuted}>
-                  {selected.length
-                    ? t("selected") + " " + selected.length + " " + t("lines")
-                    : t("selectLineNumbers")}
-                </Label>
-                {!!selected.length && (
-                  <>
-                    <Btn active on={() => apply(selected, false)}>
-                      {indexed ? t("unstageSelection") : t("stageSelection")}
-                    </Btn>
-                    {!indexed && (
-                      <Btn danger on={() => apply(selected, true)}>
-                        {t("discardSelection") + "…"}
-                      </Btn>
-                    )}
-                    <Btn on={() => mark([])}>{t("clear")}</Btn>
-                  </>
-                )}
-              </>
-            )}
-            {split && (
-              <Btn
-                active={space}
-                on={() => {
-                  ignore(!space);
-                  mark([]);
-                  setPos(0);
-                }}
-              >
-                {t("ignoreWhitespace")}
-              </Btn>
-            )}
-          </Strip>
-        )}
-        <FlatList
-          key={String(start)}
-          data={start ? rows.slice(start) : rows}
-          keyExtractor={(_, i) => String(i)}
-          ListEmptyComponent={<Note>{t("noTextDifferences")}</Note>}
-          renderItem={({ item, index }) =>
-            item.header ? (
-              <View
-                style={{
-                  backgroundColor: c.input,
-                  paddingHorizontal: 12,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  minHeight: 30,
-                }}
-              >
-                <Label grow code color={c.link}>
-                  {item.header}
-                </Label>
-                {apply && item.header.startsWith("@@") && (
-                  <Btn
-                    on={() => {
-                      const offset = index + start;
-                      const ids = rows
-                        .slice(offset + 1, hunks.find((h) => h > offset) ?? rows.length)
-                        .flatMap((r) =>
-                          [r.left, r.right].flatMap((x) => (x && ["-", "+"].includes(x.kind) ? [x.id] : [])),
-                        );
-                      if (ids.length) choose(ids);
-                    }}
-                  >
-                    {t("selectHunk")}
+              {!!selected.length && (
+                <>
+                  <Btn primary on={() => apply(selected, false)}>
+                    {indexed ? t("unstageSelection") : t("stageSelection")}
                   </Btn>
-                )}
-              </View>
-            ) : (
-              <CodeRow
-                pair={item}
-                colors={colors}
-                split={split}
-                selected={selected}
-                choose={apply ? choose : undefined}
-                arrows={arrows}
-              />
-            )
-          }
-        />
+                  {!indexed && (
+                    <Btn danger on={() => apply(selected, true)}>
+                      {t("discardSelection") + "…"}
+                    </Btn>
+                  )}
+                  <Btn on={() => mark([])}>{t("clear")}</Btn>
+                </>
+              )}
+            </>
+          )}
+          <View style={{ flexGrow: 1 }} />
+          <Btn
+            icon="WrapText"
+            active={wrap}
+            disabled={settings.status !== "ready" || settings.saving}
+            on={() => {
+              if (settings.status === "ready") {
+                void settings.save({ ...settings.values, wrapLines: !wrap }, settings.revision);
+              }
+            }}
+          >
+            {t("wrapLines")}
+          </Btn>
+          {split && (
+            <Btn
+              icon={space ? "SquareCheck" : "Square"}
+              active={space}
+              on={() => {
+                ignore(!space);
+                mark([]);
+                setPos(0);
+              }}
+            >
+              {t("ignoreWhitespace")}
+            </Btn>
+          )}
+        </Bar>
+        {settings.saveError && <Note error>{settings.saveError}</Note>}
+        {Platform.OS === "web" ? (
+          list
+        ) : (
+          <ScrollView
+            horizontal
+            style={{ ...fill, direction: "ltr" }}
+            showsHorizontalScrollIndicator={!wrap}
+            contentContainerStyle={{ width: Math.max(width, contentWidth) }}
+          >
+            {list}
+          </ScrollView>
+        )}
       </View>
     </View>
   );

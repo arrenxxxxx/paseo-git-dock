@@ -13,7 +13,7 @@ export function stageAction(file: Entry, indexed: boolean) {
 }
 
 type Row = { key: string; depth: number; label: string; indexed: boolean } & (
-  | { kind: "group"; count: number }
+  | { kind: "group"; count: number; entries: Entry[] }
   | { kind: "folder"; count: number; path: string; rollback: string[] }
   | { kind: "file"; file: Entry; parent: string; status: string }
 );
@@ -40,7 +40,7 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
       dir.files.push(f);
     }
     if (title)
-      rows.push({ kind: "group", key: title, depth: 0, label: title, count: entries.length, indexed });
+      rows.push({ kind: "group", key: title, depth: 0, label: title, count: entries.length, entries, indexed });
     function visit(dir: Dir, prefix: string, depth: number) {
       for (const [part, first] of [...dir.folders].sort(([a], [b]) => order.compare(a, b))) {
         let label = part,

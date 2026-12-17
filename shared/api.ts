@@ -2,7 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 
 const str = z.string();
-const oid = str.regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+export const oid = str.regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 export const file = str
   .min(1)
   .refine(
@@ -114,7 +114,7 @@ export const patch = defineRpc({
     path: file,
     staged: z.boolean(),
   }),
-  output: z.object({ text: str, version: oid }),
+  output: z.object({ text: str, version: oid, base: str.optional() }),
 });
 const name = str
   .min(1)

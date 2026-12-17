@@ -16,15 +16,28 @@ export function MenuButton({
   on,
   children,
   icon,
+  label,
+  iconOnly,
+  expand,
 }: {
   on: (anchor: Anchor) => void;
   children: ReactNode;
   icon?: string;
+  label?: string;
+  iconOnly?: boolean;
+  expand?: boolean;
 }) {
   const ref = useRef<View>(null);
   return (
-    <View ref={ref} collapsable={false}>
-      <Btn icon={icon} on={() => openAt(ref.current, on)}>
+    <View ref={ref} collapsable={false} style={expand ? { ...fill, maxWidth: 360 } : undefined}>
+      <Btn
+        icon={icon}
+        label={label}
+        compact={iconOnly}
+        iconOnly={iconOnly}
+        multiline={expand}
+        on={() => openAt(ref.current, on)}
+      >
         {children}
       </Btn>
     </View>
@@ -81,8 +94,8 @@ export function Menu({
             width: w,
             maxHeight: h,
             height: list ? h : undefined,
-            backgroundColor: c.surface1,
-            borderColor: c.border,
+            backgroundColor: c.surface0,
+            borderColor: c.controlBorder,
             borderWidth: 1,
             borderRadius: 13,
             overflow: "hidden",

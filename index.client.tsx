@@ -1,8 +1,10 @@
+import { registerChat } from "./client/ChatDiff";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { diffParams, DiffTab } from "./client/DiffTab";
 import { messages } from "./client/i18n";
-import { Dock } from "./client/Dock";
+import { Dock, dockParams } from "./client/Dock";
 export default function contribute(client: PluginClientContext) {
+  registerChat(client);
   for (const [id, key, combo] of [
     ["branches", "gitBranches", "Mod+Shift+B"],
     ["push", "push", "Mod+Shift+K"],
@@ -18,6 +20,7 @@ export default function contribute(client: PluginClientContext) {
     title: "Git Dock",
     icon: "GitBranch",
     locations: ["workspace", "explorer"],
+    params: dockParams,
     Component: Dock,
   });
   client.addWorkspacePanel({

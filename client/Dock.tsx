@@ -11,8 +11,8 @@ import {
 } from "@getpaseo/plugin/client";
 import { ScrollView, FlatList, Icon } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { View, Text, Pressable, Platform } from "react-native";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { View, Pressable, Platform } from "react-native";
 import { z } from "zod";
 import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
@@ -23,10 +23,9 @@ import { Split, CommitMenu, Reader, Rewrite, PatchForm } from "./Revision";
 import { short, type Choice, type DockActions, type Popup } from "./actions";
 import {
   Dialog,
+  Divider,
   MenuRow,
   Tab,
-  Badge,
-  sans,
   Theme,
   Label,
   Bar,
@@ -39,7 +38,7 @@ import {
   fill,
 } from "./ui";
 import { conflicted, hasHistory, hasThreeVersions, staged, stageAction } from "./file-tree";
-import { Files } from "./Files";
+import { Files, type FileAction } from "./Files";
 import { ScanButton, useRepositories } from "./Repositories";
 import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
@@ -48,16 +47,32 @@ import { useBlockActions } from "./BlockActions";
 import { Log } from "./Log";
 import { LogSplit } from "./LogSplit";
 import { useDockTheme } from "./theme";
-import { BranchAccent, Tracking } from "./BranchAccent";
+import { ToolbarPicker, Tracking } from "./BranchAccent";
 
 const tabSchema = z.object({ repo: z.string() });
-export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspacePanelProps) {
+export const dockParams = z.object({
+  repo: z.string().min(1).optional(),
+  path: api.file.optional(),
+  side: z.enum(["staged", "uncommitted"]).optional(),
+  from: api.oid.optional(),
+  to: api.oid.optional(),
+});
+type DockParams = z.infer<typeof dockParams>;
+export function Dock({
+  workspaceId, theme: host, tab, layout, params = {}, revision: launch,
+}: PluginWorkspacePanelProps<DockParams>) {
   const theme = useDockTheme(host);
   const c = theme.colors;
   const { t, locale } = useLabels();
 
   const [saved, save] = useTabState(tab, tabSchema, { repo: "" });
   const [picked, pick] = useState<string>();
+  const [previous, remember] = useState(launch);
+  if (previous !== launch) {
+    remember(launch);
+    if (params.repo) pick(undefined);
+  }
+  const target = picked === undefined && params.repo ? params : undefined;
   const [size, width] = useState(0);
   const [picker, setPicker] = useState<Anchor>();
   const repoButton = useRef<View>(null);
@@ -66,120 +81,89 @@ export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspaceP
   const [revision, bump] = useState(0);
   const { list, settings, depth } = useRepositories(workspaceId);
   const rows = list.data ?? [],
-    id = picked ?? saved.repo;
-  const active = rows.find((r) => r.repo === id) ?? rows[0];
+    id = picked ?? target?.repo ?? saved.repo;
+  const active = rows.find((r) => r.repo === id) ?? (target ? undefined : rows[0]);
   const pickerOpen = rows.length > 0 && !!picker;
   useEffect(() => {
     if (active && active.repo !== id && !list.isFetching) pick(active.repo);
   }, [id, active, list.isFetching]);
   const narrow = layout.compact || (size > 0 && size < 760);
+  const wide = !narrow && size >= 1050;
   const refresh = () => {
     bump((n) => n + 1);
     void list.refetch();
   };
-  const header = (branch?: ReactNode, actions?: ReactNode) => (
-    <View
-      style={{
-        height: narrow ? 48 : 86,
-        backgroundColor: c.surface1,
-        ...(Platform.OS === "web" && {
-          backgroundImage: `linear-gradient(110deg, ${c.statusSuccess}0A, ${c.violet}11 54%, ${c.link}06)`,
-        }),
-        borderBottomWidth: 1,
-        borderColor: c.border,
-      }}
-    >
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, alignItems: "center", gap: 10, paddingHorizontal: 12 }}
+  const tools = (
+    <>
+      <ScanButton
+        iconOnly={!!active && !active.error}
+        workspaceId={workspaceId}
+        settings={settings}
+        depth={depth}
+      />
+      <Btn
+        icon="Plus"
+        iconOnly={!!active && !active.error}
+        on={() => {
+          setPicker(undefined);
+          create(true);
+        }}
       >
-        <View style={{ flexDirection: narrow ? "row" : "column", alignItems: "flex-start", gap: 3 }}>
-          <Pressable
-            accessibilityRole="button"
-            ref={repoButton}
-            collapsable={false}
-            accessibilityState={{ expanded: pickerOpen }}
+        {t("repository")}
+      </Btn>
+      <Btn
+        icon="RefreshCw"
+        iconOnly={!!active && !active.error}
+        on={() => {
+          setPicker(undefined);
+          refresh();
+        }}
+        disabled={list.isFetching}
+      >
+        {t("refresh")}
+      </Btn>
+    </>
+  );
+  const header = (branch?: ReactNode, actions?: ReactNode) => (
+    <View style={{ borderBottomWidth: 1, borderColor: c.border }}>
+      <Theme.Provider value={{ ...theme, colors: theme.toolbar }}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ backgroundColor: theme.spacious ? theme.toolbar.surface0 : c.surface1 }}
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            minHeight: narrow ? 42 : 49,
+            paddingStart: theme.spacious ? 0 : narrow ? 3 : 8,
+            paddingEnd: 10,
+            gap: theme.spacious ? 0 : 5,
+          }}
+        >
+          <ToolbarPicker
+            repository
+            anchor={repoButton}
+            open={openPicker}
+            title={t("repository")}
+            name={active?.name ?? t("selectRepository")}
+            wide={wide}
+            narrow={narrow}
+            expanded={pickerOpen}
             disabled={!rows.length}
-            onPress={openPicker}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 9,
-              paddingHorizontal: 5,
-              minHeight: narrow ? 32 : 41,
-              borderRadius: 10,
-              backgroundColor: pickerOpen || pressed || hovered ? c.surface2 : undefined,
-            })}
-          >
-            {!narrow && (
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 11,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: "#64D7C2",
-                  ...(Platform.OS === "web" && {
-                    backgroundImage: "linear-gradient(135deg,#74F3CD,#65B7D7 65%,#9985E9)",
-                  }),
-                }}
-              >
-                <Icon name="GitBranch" size={22} color="#133441" />
-              </View>
-            )}
-            <View style={{ maxWidth: narrow ? 125 : 245 }}>
-              {!narrow && (
-                <Text
-                  style={{
-                    color: c.foregroundMuted,
-                    fontFamily: sans,
-                    fontSize: 10,
-                    letterSpacing: 1.8,
-                    fontWeight: "600",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Git Dock
-                </Text>
-              )}
-              <Label bold title={!narrow}>
-                {active?.name ?? t("selectRepository")}
-              </Label>
-            </View>
-            {rows.length > 1 && <Badge color={c.foregroundMuted}>{rows.length}</Badge>}
-            <Icon name={pickerOpen ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
-          </Pressable>
+          />
+          {branch && !theme.spacious && <Divider />}
           {branch}
-        </View>
-        {narrow ? <View style={{ flexGrow: 1 }} /> : <BranchAccent />}
-        <View style={{ flexDirection: narrow ? "row" : "column", alignItems: "flex-end", gap: 4 }}>
-          {actions && <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>{actions}</View>}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <ScanButton workspaceId={workspaceId} settings={settings} depth={depth} />
-            <Btn
-              icon="Plus"
-              on={() => {
-                setPicker(undefined);
-                create(true);
-              }}
-            >
-              {t("repository")}
-            </Btn>
-            <Btn
-              icon="RefreshCw"
-              on={() => {
-                setPicker(undefined);
-                refresh();
-              }}
-              disabled={list.isFetching}
-            >
-              {t("refresh")}
-            </Btn>
-          </View>
-        </View>
-      </ScrollView>
+          {!narrow && <View style={{ flexGrow: 1, minWidth: 10 }} />}
+          {!narrow && <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>{actions}</View>}
+        </ScrollView>
+      </Theme.Provider>
+      {(narrow || !actions) && (
+        <Strip>
+          {actions}
+          {actions && <Divider />}
+          {tools}
+        </Strip>
+      )}
     </View>
   );
   return (
@@ -208,14 +192,19 @@ export function Dock({ workspaceId, theme: host, tab, layout }: PluginWorkspaceP
           {(!active || active.error) && header()}
           {list.error && <Note error>{list.error.message}</Note>}
           {!list.isPending && !rows.length && <Note>{t("noRepo")}</Note>}
+          {target && !active && !list.isFetching && rows.length > 0 && (
+            <Note error>{t("noRepo") + " · " + target.repo}</Note>
+          )}
           {active &&
             (active.error ? (
               <Note error>{active.error}</Note>
             ) : (
               <Workspace
                 key={workspaceId + ":" + active.repo}
-                {...{ workspaceId, repo: active, revision, refresh, narrow, header }}
-                wide={!narrow && size >= 1050}
+                {...{ workspaceId, repo: active, revision, refresh, narrow, header, tools }}
+                wide={wide}
+                target={target}
+                launch={launch}
                 openTree={(path) => {
                   const child = rows.find((x) => x.repo === path);
                   if (child) {
@@ -296,7 +285,7 @@ function RepositoryPicker({
               gap: 8,
               borderLeftWidth: 3,
               borderColor: r === active ? c.accent : "transparent",
-              backgroundColor: pressed || hovered || r === active ? c.surface2 : undefined,
+              backgroundColor: r === active ? c.selected : pressed || hovered ? c.surface2 : undefined,
             })}
           >
             <Label grow bold>
@@ -324,27 +313,42 @@ type Confirm = {
   current: string;
 };
 type Props = {
+  target?: DockParams;
+  launch: number;
   workspaceId: string;
   repo: Repo;
   revision: number;
   refresh: () => void;
   narrow: boolean;
   wide: boolean;
+  tools: ReactNode;
   header: (branch: ReactNode, actions: ReactNode) => ReactNode;
   openTree: (path: string) => void;
 };
 const initial = "(initial)";
 const tabs = [
-  ["changes", "Layers", "link"],
-  ["log", "History", "violet"],
-  ["compare", "GitCompare", "statusSuccess"],
-  ["stash", "Archive", "statusWarning"],
-  ["console", "Terminal", "statusDanger"],
+  ["changes", "Layers"],
+  ["log", "History"],
+  ["compare", "GitCompare"],
+  ["stash", "Archive"],
+  ["console", "Terminal"],
 ] as const;
-function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, header, openTree }: Props) {
+function Workspace({
+  target,
+  launch,
+  workspaceId,
+  repo: r,
+  revision,
+  refresh,
+  narrow,
+  wide,
+  header,
+  tools,
+  openTree,
+}: Props) {
   const { t, feedback, locale } = useLabels();
 
-  const c = useColors(),
+  const { colors: c, spacious, toolbar } = useContext(Theme),
     scope = { workspaceId, repo: r.repo };
   const panels = useWorkspaceLayout(workspaceId);
   const branchButton = useRef<View>(null);
@@ -369,7 +373,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     [sidebar, side] = useState(true);
   // Start with a tracked change on desktop. Never preview an untracked file automatically.
   const [path, setPath] = useState(() => {
-      if (narrow) return "";
+      if (target || narrow) return "";
       const first = r.files.find((f) => !conflicted(f) && f.status[1] === "M") ?? r.files.find(staged);
       return first?.path ?? "";
     }),
@@ -394,8 +398,9 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     retry: false,
   });
   const branches = refs.data?.branches ?? [];
-  const tip = logChoice?.ref ? branches.find((b) => b.ref === logChoice.ref) ?? logChoice : logChoice;
-  const current = r.head === initial ? undefined : { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
+  const tip = logChoice?.ref ? (branches.find((b) => b.ref === logChoice.ref) ?? logChoice) : logChoice;
+  const current =
+    r.head === initial ? undefined : { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
   const a = left ?? current;
   const other =
     branches.find((x) => x.name === r.tracking.split(" ")[0] && x.hash !== a?.hash) ??
@@ -418,6 +423,16 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
   const comparison = range?.mode === "local" ? range.hash : mode;
   const blocks = useBlockActions(workspaceId, r, !!running, c, comparison);
   const busy = running || (blocks.pending ? t("running") : "");
+  const headDate = useQuery({
+    queryKey: ["git-dock-head-date", workspaceId, r.repo, r.head],
+    queryFn: async () => {
+      const raw = await readLog({ ...scope, tip: r.head, limit: 1 });
+      return raw.split("\x1f", 3)[2] ?? "";
+    },
+    enabled: wide && mode === "changes" && !!r.head && r.head !== initial,
+    staleTime: Infinity,
+    retry: false,
+  });
   const log = useQuery({
     queryKey: [...key, "log", tip?.hash, limit, filters],
     queryFn: () => readLog({ ...scope, tip: tip?.hash, limit, filters }),
@@ -564,6 +579,18 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     more(150);
     switchMode("log", true);
   }
+  // Paseo reuses the workspace tab and increments revision on each open.
+  useEffect(() => {
+    if (!target) return;
+    const choice = (hash: string) => ({ name: hash.slice(0, 8), hash });
+    if (target.from && target.to) compare(choice(target.from), choice(target.to));
+    else if (target.to) {
+      history(choice(target.to));
+      select(target.to);
+    } else switchMode("changes", true);
+    setPath(target.path ?? "");
+    setIndex(target.side === "staged");
+  }, [launch, target?.repo, target?.path, target?.side, target?.from, target?.to]);
   function pick(target: "left" | "right" | "log" | "branch", x: Branch) {
     if (target === "branch" && popup?.kind === "refs")
       return show({ kind: "branch", branch: x, anchor: popup.anchor });
@@ -615,7 +642,13 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
     try {
       const version = await inspect({ ...scope, query: { kind: "restoreVersion", paths } });
       const details = folder
-        ? [folder, t("filesCount") + " " + paths.length, t("discardWarning"), "", ...paths.map((p) => p.slice(folder.length))]
+        ? [
+            folder,
+            t("filesCount") + " " + paths.length,
+            t("discardWarning"),
+            "",
+            ...paths.map((p) => p.slice(folder.length)),
+          ]
         : [paths[0], t("discardWarning")];
       plan(title, { kind: "restorePaths", paths, version }, details.join("\n"));
     } catch (e) {
@@ -625,10 +658,10 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       lock("");
     }
   }
-  function extra(f: Entry, staged: boolean): [string, string, () => void][] {
+  function extra(f: Entry, staged: boolean): FileAction[] {
     const path = f.path,
       hash = range?.mode === "compare" ? range.right : range?.hash;
-    const choices: [string, string, () => void][] = [];
+    const choices: FileAction[] = [];
     if (mode === "changes") {
       if (conflicted(f))
         choices.push([
@@ -644,7 +677,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         );
       else if (!conflicted(f)) {
         if (!staged && api.canRestore(f))
-          choices.push([t("rollback") + "…", "Undo", () => void rollback([path])]);
+          choices.push([t("rollback") + "…", "Undo", () => void rollback([path]), true]);
         if (hasThreeVersions(f))
           choices.push([t("compareThreeVersions"), "Columns3", () => show({ kind: "versions", path })]);
         choices.push([
@@ -664,6 +697,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
               { kind: "unresolve", path },
               t("overwriteCurrentResolution") + " " + path,
             ),
+          true,
         ]);
     }
     if (range?.mode === "commit" && range.hash === r.head && entries.length > 1) {
@@ -673,6 +707,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
           t("dropChange") + "…",
           "Trash2",
           () => plan(t("dropChange"), { kind: "split", path }, t("rewriteLastCommit") + " · " + path),
+          true,
         ],
       );
     }
@@ -695,6 +730,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         t("getThisRevision") + "…",
         "Download",
         () => plan(t("getFile"), { kind: "getFile", hash, path }, short(hash) + " → " + path),
+        true,
       ]);
     if (range?.mode !== "stash")
       choices.push([t("createPatch") + "…", "FileText", () => show({ kind: "export", range, path, staged })]);
@@ -709,6 +745,11 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       indexed={index}
       busy={!!busy}
       stage={mode === "changes" ? stage : undefined}
+      stageGroup={
+        mode === "changes"
+          ? (paths, add) => run(t(add ? "stage" : "unstage"), { kind: add ? "stage" : "unstage", paths })
+          : undefined
+      }
       rollback={mode === "changes" ? rollback : undefined}
       extra={extra}
       checked={selected}
@@ -736,7 +777,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
       {narrow && <Btn on={() => setPath("")}>{t("back")}</Btn>}
       {mode === "changes" &&
         (conflicted(file) ? (
-          <Btn active on={() => show({ kind: "versions", path })}>
+          <Btn primary on={() => show({ kind: "versions", path })}>
             {t("resolveConflict") + "…"}
           </Btn>
         ) : (
@@ -762,6 +803,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             {!index && patch.data && api.canRestore(file) && (
               <Btn
                 danger
+                icon="Undo2"
                 on={() =>
                   plan(
                     t("discardUnstagedChanges"),
@@ -797,6 +839,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         <Diff
           key={path + index + JSON.stringify(range)}
           text={patch.data.text}
+          base={patch.data.base}
           controls={fileActions}
           status={
             mode === "changes" ? (conflicted(file) ? "conflict" : index ? "staged" : "unstaged") : undefined
@@ -897,6 +940,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         </Btn>
         {commit && (
           <>
+            <Divider />
             <MenuButton icon="Ellipsis" on={(anchor) => show({ kind: "commit", hash: commit, anchor })}>
               {t("commitActions")} ▾
             </MenuButton>
@@ -941,7 +985,9 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
   );
   const commitTitle = commit && (
     <>
-      <Label code color={c.link}>{short(commit)}</Label>
+      <Label code color={c.link}>
+        {short(commit)}
+      </Label>
       <Label grow>
         {selectedLine && selectedLine[5] + " · " + selectedLine[3] + " · " + selectedLine[2]}
       </Label>
@@ -968,19 +1014,29 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             <>
               <Btn on={() => ask(undefined)}>{t("cancel")}</Btn>
               <Btn
-                active
-                danger={[
-                  "restore",
-                  "restorePaths",
-                  "reset",
-                  "drop",
-                  "clear",
-                  "delete",
-                  "remoteDelete",
-                  "abort",
-                  "lines",
-                  "worktreeRemove",
-                ].includes(confirm.op.kind)}
+                primary
+                danger={
+                  [
+                    "restore",
+                    "restorePaths",
+                    "reset",
+                    "drop",
+                    "clear",
+                    "delete",
+                    "cleanup",
+                    "tagDelete",
+                    "remoteRemove",
+                    "getFile",
+                    "unresolve",
+                    "resolve",
+                    "remoteDelete",
+                    "abort",
+                    "skip",
+                    "lines",
+                    "worktreeRemove",
+                  ].includes(confirm.op.kind) ||
+                  (confirm.op.kind === "split" && !confirm.op.message)
+                }
                 disabled={!!busy}
                 on={() => void execute(confirm)}
               >
@@ -1005,7 +1061,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             <>
               <Btn on={() => edit({})}>{t("reset")}</Btn>
               <Btn
-                active
+                primary
                 on={() => {
                   filter(Object.fromEntries(Object.entries(draft).filter(([, v]) => !!v)));
                   edit(undefined);
@@ -1140,7 +1196,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
           {!focus && (
             <View
               style={{
-                width: narrow ? "100%" : wide ? 335 : 298,
+                width: narrow ? "100%" : spacious ? 308 : 292,
                 backgroundColor: c.surface1,
                 borderRightWidth: 1,
                 borderColor: c.border,
@@ -1172,68 +1228,72 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
   return (
     <View style={fill}>
       {header(
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Pressable
-            accessibilityRole="button"
-            ref={branchButton}
-            collapsable={false}
-            onPress={openBranches}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 6,
-              height: 32,
-              paddingHorizontal: 8,
-              borderRadius: 9,
-              borderWidth: 1,
-              borderColor: c.violet + "33",
-              backgroundColor: c.violet + (pressed || hovered ? "29" : "13"),
-            })}
-          >
-            <Icon name="GitBranch" size={15} color={c.violet} />
-            <View style={{ maxWidth: narrow ? 130 : 212 }}>
-              <Label code bold color={c.violet}>
-                {r.current}
-              </Label>
-            </View>
-            <Icon name="ChevronDown" size={13} color={c.violet} />
-          </Pressable>
-          <Tracking key={r.tracking} value={r.tracking} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: narrow ? 0 : 6, zIndex: 1 }}>
+          <ToolbarPicker
+            anchor={branchButton}
+            open={openBranches}
+            title={t("branch")}
+            name={r.current}
+            wide={wide}
+            narrow={narrow}
+          />
+          <Tracking key={r.tracking} value={r.tracking} narrow={narrow} />
         </View>,
         <>
-          <Btn icon="Download" disabled={!!busy} on={() => run("Fetch", { kind: "fetch" })}>
+          <Btn
+            icon={narrow ? undefined : "Download"}
+            disabled={!!busy}
+            on={() => run("Fetch", { kind: "fetch" })}
+          >
             {locale === "zh-CN" ? "Fetch" : t("fetch")}
           </Btn>
-          <Btn color={c.link} icon="ArrowDownLeft" disabled={!!busy} on={() => show({ kind: "pull" })}>
+          <Btn
+            color={narrow ? c.link : toolbar.link}
+            icon={narrow ? undefined : "ArrowDownLeft"}
+            disabled={!!busy}
+            on={() => show({ kind: "pull" })}
+          >
             {locale === "zh-CN" ? "Pull" : t("pull")}
           </Btn>
           <Btn
-            color={c.statusSuccess}
-            icon="ArrowUpRight"
+            color={narrow ? c.statusSuccess : toolbar.statusSuccess}
+            icon={narrow ? undefined : "ArrowUpRight"}
             disabled={!!busy}
             on={() => show({ kind: "push" })}
           >
             {locale === "zh-CN" ? "Push" : t("push")}
           </Btn>
-          <MenuButton icon="Ellipsis" on={(anchor) => show({ kind: "tools", anchor })}>
+          {!narrow && <Divider />}
+          <MenuButton icon={narrow ? undefined : "Ellipsis"} on={(anchor) => show({ kind: "tools", anchor })}>
             {t("more")} ▾
           </MenuButton>
         </>,
       )}
-      <Strip>
-        {tabs.map(([m, icon, tone]) => (
+      <Strip navigation>
+        {tabs.map(([m, icon]) => (
           <Tab
             key={m}
             active={mode === m}
             on={() => switchMode(m)}
-            icon={icon}
-            color={c[tone]}
-            count={m === "changes" ? r.files.length : m === "stash" ? refs.data?.stashes.length : undefined}
+            narrow={narrow}
+            icon={narrow ? undefined : icon}
+            count={
+              m === "changes"
+                ? r.files.length
+                : m === "stash"
+                  ? refs.data?.stashes.length || undefined
+                  : undefined
+            }
           >
             {t(m)}
           </Tab>
         ))}
         {!file && blocks.controls}
+        <View style={{ flexGrow: 1 }} />
+        {!narrow && tools}
+        <Btn icon="Settings" iconOnly on={() => show({ kind: "diffColors" })}>
+          {t("diffColors")}
+        </Btn>
       </Strip>
       {r.operation && (
         <Bar wrap>
@@ -1242,6 +1302,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             {" " + t("inProgress")}
           </Label>
           <Btn
+            primary
             disabled={!!busy || r.files.some(conflicted)}
             on={() => run(t("continue"), { kind: "continue", operation: r.operation! })}
           >
@@ -1249,6 +1310,7 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
           </Btn>
           {r.operation !== "merge" && (
             <Btn
+              danger
               on={() =>
                 plan(t("skip"), { kind: "skip", operation: r.operation! }, t("discardThisCommitSChanges"))
               }
@@ -1280,16 +1342,25 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
           <ScrollView style={fill}>
             {!journal.length && <Note>{t("noGitActionsYet")}</Note>}
             {journal.map((x, i) => (
-              <Note key={i}>{x}</Note>
+              <View key={i} style={{ padding: 12, borderBottomWidth: 1, borderColor: c.border }}>
+                <Label code wrap>
+                  {x}
+                </Label>
+              </View>
             ))}
           </ScrollView>
         </View>
       )}
       {mode === "compare" && !focus && (
         <>
-          <Strip>
-            <MenuButton icon="GitBranch" on={(anchor) => show({ kind: "refs", anchor, target: "left" })}>
-              {compareLabel(a)} ▾
+          <Bar>
+            <MenuButton
+              expand
+              icon={narrow ? undefined : "GitBranch"}
+              on={(anchor) => show({ kind: "refs", anchor, target: "left" })}
+            >
+              {compareLabel(a)}
+              {"\u00a0▾"}
             </MenuButton>
             <Btn
               disabled={!b}
@@ -1302,10 +1373,15 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
             >
               ⇄
             </Btn>
-            <MenuButton icon="GitBranch" on={(anchor) => show({ kind: "refs", anchor, target: "right" })}>
-              {local ? t("localWorktree") : compareLabel(b)} ▾
+            <MenuButton
+              expand
+              icon={narrow ? undefined : "GitBranch"}
+              on={(anchor) => show({ kind: "refs", anchor, target: "right" })}
+            >
+              {local ? t("localWorktree") : compareLabel(b)}
+              {"\u00a0▾"}
             </MenuButton>
-          </Strip>
+          </Bar>
           <Strip>
             <Tab
               active={!local && !fork}
@@ -1389,6 +1465,46 @@ function Workspace({ workspaceId, repo: r, revision, refresh, narrow, wide, head
         </LogSplit>
       ) : (
         browser
+      )}
+      {wide && mode === "changes" && (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 9,
+            minHeight: spacious ? 29 : 27,
+            paddingHorizontal: 14,
+            borderTopWidth: 1,
+            borderColor: c.border,
+            backgroundColor: c.surface1,
+          }}
+        >
+          <Icon name="GitBranch" color={c.foregroundMuted} size={14} />
+          <View style={{ maxWidth: "30%" }}>
+            <Label color={c.foregroundMuted}>{r.current}</Label>
+          </View>
+          <Divider />
+          <Label grow color={c.foregroundMuted}>
+            {t("changes")} {r.files.length} · {t("staged")} {r.files.filter(staged).length}
+          </Label>
+          {r.head && r.head !== initial && (
+            <>
+              <Icon name="GitCommitHorizontal" size={15} color={c.foregroundMuted} />
+              <Label code color={c.foregroundMuted}>
+                HEAD · {r.head.slice(0, 8)}
+              </Label>
+            </>
+          )}
+          {!!headDate.data && (
+            <>
+              <Divider />
+              <Icon name="History" size={14} color={c.foregroundMuted} />
+              <Label code color={c.foregroundMuted}>
+                {headDate.data}
+              </Label>
+            </>
+          )}
+        </View>
       )}
       <FloatingStatus>
         {blocks.bar}

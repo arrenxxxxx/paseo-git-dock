@@ -29,10 +29,12 @@ export function ScanButton({
   workspaceId,
   settings,
   depth,
+  iconOnly,
 }: {
   workspaceId: string;
   settings: Settings;
   depth: number;
+  iconOnly?: boolean;
 }) {
   const { t } = useLabels();
   const [draft, edit] = useState<{ value: number; revision: string }>();
@@ -41,6 +43,7 @@ export function ScanButton({
     <>
       <Btn
         icon="FolderSearch"
+        iconOnly={iconOnly}
         disabled={settings.status === "loading"}
         on={() => edit({ value: depth, revision: settings.status === "ready" ? settings.revision : "" })}
       >
@@ -54,7 +57,7 @@ export function ScanButton({
             <>
               <Btn on={close}>{t("cancel")}</Btn>
               <Btn
-                active
+                primary
                 disabled={settings.saving}
                 on={async () => {
                   const depths = { ...settings.values.depths, [workspaceId]: draft.value };

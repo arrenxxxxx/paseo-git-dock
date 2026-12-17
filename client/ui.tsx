@@ -1,6 +1,6 @@
 import { useLabels } from "./i18n";
 import type { useDockTheme } from "./theme";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   type GestureResponderEvent,
   Text,
@@ -26,6 +26,7 @@ export function Label({
   wrap,
   bold,
   title,
+  lines = 1,
 }: {
   children: ReactNode;
   color?: string;
@@ -34,12 +35,13 @@ export function Label({
   wrap?: boolean;
   bold?: boolean;
   title?: boolean;
+  lines?: number;
 }) {
   const t = useContext(Theme);
   return (
     <Text
       selectable={wrap}
-      numberOfLines={wrap ? undefined : 1}
+      numberOfLines={wrap ? undefined : lines}
       ellipsizeMode={code ? "middle" : "tail"}
       style={{
         color: color ?? t.colors.foreground,
@@ -58,7 +60,7 @@ const barItems = {
   flexDirection: "row",
   alignItems: "center",
   minHeight: 40,
-  gap: 5,
+  gap: 7,
   paddingHorizontal: 10,
   paddingVertical: 5,
 } as const;
@@ -76,15 +78,66 @@ export function Bar({ children, wrap }: { children: ReactNode; wrap?: boolean })
     <View style={{ ...useBarSurface(), ...barItems, flexWrap: wrap ? "wrap" : "nowrap" }}>{children}</View>
   );
 }
-export function Strip({ children }: { children: ReactNode }) {
+export function Strip({ children, navigation }: { children: ReactNode; navigation?: boolean }) {
+  const { spacious, colors } = useContext(Theme);
   return (
-    <View style={useBarSurface()}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={barItems}>
+    <View style={{ ...useBarSurface(), ...(navigation && spacious && { backgroundColor: colors.surface0 }) }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          ...barItems,
+          flexGrow: 1,
+          ...(navigation && { paddingVertical: 0, gap: spacious ? 7 : 4, minHeight: spacious ? 45 : 40 }),
+        }}
+      >
         {children}
       </ScrollView>
     </View>
   );
 }
+export function Divider() {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        height: 20,
+        width: 1,
+        marginHorizontal: 3,
+        backgroundColor: c.controlBorder,
+      }}
+    />
+  );
+}
+
+type Interaction = { pressed: boolean; hovered?: boolean; focused?: boolean };
+type ButtonState = { primary?: boolean; active?: boolean; danger?: boolean; disabled?: boolean };
+
+// Selection persists on hover. Only a command (never a selected option) uses a solid fill.
+export function controlStyle(
+  c: ReturnType<typeof useColors>,
+  { pressed, hovered, focused }: Interaction,
+  { primary, active, danger, disabled }: ButtonState = {},
+) {
+  const tone = danger ? c.statusDanger : c.link;
+  const hot = !disabled && (pressed || hovered);
+  const fill = primary ? (danger ? c.statusDanger : c.primary) : undefined;
+  return {
+    borderWidth: 1,
+    borderRadius: 5,
+    borderColor: focused
+      ? c.link
+      : disabled
+        ? c.border
+        : (fill ?? (hot || active ? tone : danger ? tone + "80" : c.controlBorder)),
+    backgroundColor: disabled
+      ? c.surface2
+      : (fill ??
+        (danger ? tone + (hot || active ? "22" : "10") : active ? c.selected : hot ? c.surface2 : c.control)),
+    opacity: disabled ? 1 : pressed ? 0.8 : hovered && primary ? 0.9 : 1,
+  };
+}
+
 export function Btn({
   children,
   on,
@@ -95,50 +148,66 @@ export function Btn({
   color,
   icon,
   primary,
-}: {
-  primary?: boolean;
+  label,
+  iconOnly,
+  compact,
+  multiline,
+}: ButtonState & {
   children: ReactNode;
   on: () => void;
-  active?: boolean;
-  disabled?: boolean;
-  danger?: boolean;
+  label?: string;
+  iconOnly?: boolean;
+  compact?: boolean;
+  multiline?: boolean;
   wide?: boolean;
   color?: string;
   icon?: string;
 }) {
   const c = useColors();
-  const ink = primary ? c.onPrimary : danger ? c.statusDanger : active ? c.link : (color ?? c.foreground);
+  const ink = disabled
+    ? c.foregroundMuted
+    : primary
+      ? danger
+        ? c.onDanger
+        : c.onPrimary
+      : danger
+        ? c.statusDanger
+        : active
+          ? c.link
+          : (color ?? c.foreground);
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={label ?? (iconOnly && typeof children === "string" ? children : undefined)}
+      accessibilityState={{ selected: active, disabled }}
       disabled={disabled}
       onPress={on}
-      style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-        paddingHorizontal: 9,
-        paddingVertical: 6,
+      style={(state) => ({
+        ...controlStyle(c, state, { primary, danger, active, disabled }),
+        paddingHorizontal: compact || iconOnly ? 5 : 8,
+        paddingVertical: compact ? 2 : 5,
+        minHeight: compact ? 26 : 31,
+        minWidth: compact ? 26 : 30,
         flex: wide ? 1 : undefined,
         flexDirection: "row",
+        justifyContent: "center",
         alignItems: "center",
-        gap: 6,
-        borderRadius: 8,
-        opacity: disabled ? 0.46 : pressed ? 0.78 : 1,
-        backgroundColor: primary
-          ? c.primary
-          : pressed || hovered
-            ? c.surface2
-            : active
-              ? danger
-                ? c.statusDanger + "20"
-                : c.selected
-              : "transparent",
+        gap: 5,
       })}
     >
       {icon && (
         <Icon name={icon} size={15} color={primary || active || danger || color ? ink : c.foregroundMuted} />
       )}
-      <Label grow={wide} bold={primary || active} color={ink}>
-        {children}
-      </Label>
+      {!iconOnly && (
+        <Label
+          grow={multiline || (wide && !primary)}
+          lines={multiline ? 2 : 1}
+          bold={primary || active}
+          color={ink}
+        >
+          {children}
+        </Label>
+      )}
     </Pressable>
   );
 }
@@ -161,15 +230,22 @@ export function Field({
 }) {
   const t = useContext(Theme),
     c = t.colors;
+  const [focused, focus] = useState(false);
   return (
     <View>
       {search && (
-        <View pointerEvents="none" style={{ position: "absolute", start: 20, top: 15, zIndex: 1 }}>
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", start: 20, top: 0, bottom: 0, justifyContent: "center", zIndex: 1 }}
+        >
           <Icon name="Search" size={15} color={c.foregroundMuted} />
         </View>
       )}
       <TextInput
         value={value}
+        accessibilityLabel={hint}
+        onFocus={() => focus(true)}
+        onBlur={() => focus(false)}
         onChangeText={set}
         placeholder={hint}
         autoFocus={autoFocus}
@@ -188,14 +264,16 @@ export function Field({
           backgroundColor: c.input,
           fontFamily: sans,
           borderWidth: 1,
-          borderColor: c.border,
+          borderColor: focused ? c.link : c.controlBorder,
+          ...(Platform.OS === "web" && { outlineColor: c.link }),
           color: c.foreground,
-          padding: 9,
+          padding: search ? 6 : 9,
           paddingStart: search ? 31 : 9,
-          borderRadius: 9,
+          borderRadius: 7,
           marginHorizontal: 10,
           marginVertical: 5,
           minHeight: multi ? 64 : 32,
+          textAlignVertical: multi ? "top" : "center",
           maxHeight: multi ? 180 : undefined,
           fontSize: t.fontSize?.sm ?? 13,
         }}
@@ -221,7 +299,16 @@ export function FloatingStatus({ children }: { children: ReactNode }) {
 export function Note({ children, error }: { children: ReactNode; error?: boolean }) {
   const c = useColors();
   return (
-    <View style={{ padding: 10 }}>
+    <View
+      style={{
+        padding: 10,
+        ...(error && {
+          backgroundColor: c.statusDanger + "10",
+          borderStartWidth: 3,
+          borderColor: c.statusDanger,
+        }),
+      }}
+    >
       <Label wrap color={error ? c.statusDanger : c.foregroundMuted}>
         {children}
       </Label>
@@ -268,22 +355,23 @@ export function Dialog({
             backgroundColor: c.surface0,
             borderRadius: 15,
             borderWidth: 1,
-            borderColor: c.border,
+            borderColor: c.controlBorder,
             overflow: "hidden",
             boxShadow: "0 16px 48px rgba(0,0,0,0.24)",
           }}
         >
           <Bar>
             {back && <Btn on={back}>{t("back")}</Btn>}
-            <View style={{ width: 5 }} />
-            <Label bold grow>
+            <Label title bold grow lines={2}>
               {title}
             </Label>
-            <Btn on={close}>✕</Btn>
+            <Btn label={t("closeDialog")} on={close}>
+              ✕
+            </Btn>
           </Bar>
           <ScrollView
             style={{ flexShrink: 1 }}
-            contentContainerStyle={{ padding: 8, gap: 4 }}
+            contentContainerStyle={{ padding: 10, gap: 7 }}
             keyboardShouldPersistTaps="handled"
           >
             {children}
@@ -294,8 +382,9 @@ export function Dialog({
                 flexDirection: "row",
                 justifyContent: "flex-end",
                 alignItems: "center",
-                gap: 6,
-                padding: 10,
+                gap: 8,
+                padding: 12,
+                backgroundColor: c.surface1,
                 borderTopWidth: 1,
                 borderColor: c.border,
                 flexWrap: "wrap",
@@ -330,7 +419,8 @@ export function MenuRow({
   return (
     <Pressable
       accessibilityRole="menuitem"
-      accessibilityState={{ selected: active }}
+      accessibilityLabel={title}
+      accessibilityState={{ selected: active, disabled }}
       disabled={disabled}
       onPress={on}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
@@ -341,10 +431,12 @@ export function MenuRow({
         alignItems: "center",
         borderRadius: 8,
         opacity: disabled ? 0.45 : 1,
-        backgroundColor: active ? c.selected : pressed || hovered ? c.surface2 : undefined,
+        backgroundColor: active ? c.selected : !disabled && (pressed || hovered) ? c.surface2 : undefined,
       })}
     >
-      {icon && <Icon name={icon} size={15} color={danger ? c.statusDanger : c.foregroundMuted} />}
+      {icon && (
+        <Icon name={icon} size={15} color={danger ? c.statusDanger : active ? c.link : c.foregroundMuted} />
+      )}
       <Label grow bold={active} color={danger ? c.statusDanger : active ? c.link : c.foreground}>
         {title}
       </Label>
@@ -366,7 +458,7 @@ export function Check({
   children: ReactNode;
 }) {
   return (
-    <Btn icon={value ? "SquareCheck" : "Square"} on={() => set(!value)}>
+    <Btn active={value} icon={value ? "SquareCheck" : "Square"} on={() => set(!value)}>
       {children}
     </Btn>
   );
@@ -385,6 +477,7 @@ export function Badge({ children, color }: { children: ReactNode; color: string 
 
 export function Tab({
   active,
+  narrow,
   on,
   children,
   icon,
@@ -392,6 +485,7 @@ export function Tab({
   count,
 }: {
   active: boolean;
+  narrow?: boolean;
   on: () => void;
   children: ReactNode;
   icon?: string;
@@ -399,7 +493,7 @@ export function Tab({
   count?: number;
 }) {
   const c = useColors();
-  const ink = active ? c.link : c.foregroundMuted;
+  const ink = active ? c.foreground : c.foregroundMuted;
   return (
     <Pressable
       accessibilityRole="tab"
@@ -408,16 +502,16 @@ export function Tab({
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
         flexDirection: "row",
         alignItems: "center",
-        gap: 7,
-        paddingHorizontal: 11,
+        gap: narrow ? 3 : 7,
+        paddingHorizontal: narrow ? 5 : 10,
         paddingVertical: 6,
-        borderRadius: 9,
-        borderWidth: 1,
-        borderColor: active ? c.link + "35" : "transparent",
-        backgroundColor: active ? c.selected : pressed || hovered ? c.surface2 : undefined,
+        alignSelf: "stretch",
+        borderBottomWidth: 2,
+        borderColor: active ? c.link : "transparent",
+        backgroundColor: pressed || hovered ? c.surface2 : undefined,
       })}
     >
-      {icon && <Icon name={icon} size={16} color={color ?? ink} />}
+      {icon && <Icon name={icon} size={16} color={color ?? (active ? c.link : ink)} />}
       <Label bold={active} color={ink}>
         {children}
       </Label>
