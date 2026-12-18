@@ -364,7 +364,7 @@ function Workspace({
     [local, working] = useState(false),
     [fork, setFork] = useState(false);
   const [direction, direct] = useState<"left" | "right">(),
-    [logChoice, setTip] = useState<Choice>(),
+    [logChoice, setTip] = useState<Choice | null>(),
     [commit, select] = useState<string>(),
     [pin, setPin] = useState<string>(),
     [limit, more] = useState(150);
@@ -398,9 +398,14 @@ function Workspace({
     retry: false,
   });
   const branches = refs.data?.branches ?? [];
-  const tip = logChoice?.ref ? (branches.find((b) => b.ref === logChoice.ref) ?? logChoice) : logChoice;
   const current =
     r.head === initial ? undefined : { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
+  // An unset scope follows the worktree. Only an explicit "All branches" uses null.
+  const tip = logChoice === undefined
+    ? current
+    : logChoice?.ref
+      ? (branches.find((b) => b.ref === logChoice.ref) ?? logChoice)
+      : logChoice ?? undefined;
   const a = left ?? current;
   const other =
     branches.find((x) => x.name === r.tracking.split(" ")[0] && x.hash !== a?.hash) ??
@@ -573,7 +578,7 @@ function Workspace({
     switchMode("compare", true);
   }
   function history(x?: Choice, path?: string) {
-    setTip(x);
+    setTip(x ?? null);
     filter(path ? { path, follow: true } : {});
     select(undefined);
     more(150);

@@ -1,6 +1,6 @@
 import { useLabels } from "./i18n";
-import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Platform, View, Text, Pressable } from "react-native";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Platform, View, Text, Pressable, type ViewStyle, type FlatList as NativeList } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import { FlatList, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import type { Arrows } from "./BlockActions";
@@ -124,7 +124,7 @@ export function CodeRow({
   highlight,
   columns,
 }: {
-  columns?: { left: number; right: number; measure: (side: "left" | "right", width: number) => void };
+  columns?: { pinned?: ViewStyle; left: number; right: number; measure: (side: "left" | "right", width: number) => void };
   highlight?: boolean;
   pair: Pair;
   colors: Palette;
@@ -165,7 +165,8 @@ export function CodeRow({
       <View
         style={{
           ...fill,
-          minWidth: columns?.[side] ?? 0,
+          minWidth: columns?.pinned ? 0 : columns?.[side] ?? 0,
+          overflow: columns?.pinned ? "hidden" : "visible",
           flexDirection: "row",
           alignItems: "flex-start",
           backgroundColor: row,
@@ -180,7 +181,8 @@ export function CodeRow({
           onPress={() => line && choose?.([line.id])}
           style={{
             flexDirection: "row",
-            backgroundColor: active ? c.accent : undefined,
+            backgroundColor: active ? c.accent : columns?.pinned ? row : undefined,
+            zIndex: columns?.pinned ? 1 : undefined,
             borderLeftWidth: 3,
             borderColor: add || del ? emphasis : row,
           }}
@@ -213,6 +215,10 @@ export function CodeRow({
             })
           }
           style={{
+            ...(columns?.pinned && {
+              whiteSpace: "pre",
+              transform: "translateX(var(--diff-offset, 0px))",
+            }),
             fontFamily: mono,
             fontSize: size,
             lineHeight,
@@ -243,7 +249,7 @@ export function CodeRow({
     );
   }
   return (
-    <View style={{ flexDirection: "row", direction: "ltr" }}>
+    <View style={{ flexDirection: "row", direction: "ltr", ...columns?.pinned }}>
       {!split && arrows && <Bridge pair={pair} colors={colors} arrows={arrows} split={false} />}
       {cell(pair.left, false)}
       {split && (
@@ -329,9 +335,16 @@ export function Diff({
   const bridge = bridgeWidth(split, arrows);
   const half = Math.max(0, (width - bridge) / 2);
   const minimum = split && Math.max(extent.left, extent.right) > half ? half : 0;
+  // Reserve one shared scroll range for both panes. Each row stays viewport-wide.
+  const fixed = Platform.OS === "web" && split && !wrap;
+  const extra = Math.ceil(Math.max(0, extent.left - half, extent.right - half));
+  const pinned = fixed
+    ? ({ position: "sticky", left: 0, width: `calc(100% - ${extra}px)` } as unknown as ViewStyle)
+    : undefined;
   const columns = wrap
     ? undefined
     : {
+        pinned,
         left: split ? Math.max(minimum, extent.left) : extent.left,
         right: split ? Math.max(minimum, extent.right) : 0,
         measure(side: "left" | "right", size: number) {
@@ -344,10 +357,23 @@ export function Diff({
   const contentWidth = columns ? columns.left + bridge + columns.right : 0;
   // On desktop, keep both scrollbars at the viewport edges, even for very long lines.
   const scrollStyle = Platform.OS === "web" && !wrap ? { overflowX: "auto" } : {};
+  const listRef = useRef<NativeList<(typeof visible)[number]>>(null);
   const list = (
     <FlatList
       style={{ ...fill, direction: "ltr", ...scrollStyle }}
-      contentContainerStyle={{ minWidth: contentWidth }}
+      ref={listRef}
+      contentContainerStyle={
+        fixed ? ({ width: `calc(100% + ${extra}px)` } as unknown as ViewStyle) : { minWidth: contentWidth }
+      }
+      scrollEventThrottle={fixed ? 16 : undefined}
+      onScroll={
+        fixed
+          ? ({ nativeEvent }) => {
+              const node = listRef.current?.getScrollableNode();
+              node?.style.setProperty("--diff-offset", `${-nativeEvent.contentOffset.x}px`);
+            }
+          : undefined
+      }
       key={extent.version}
       data={visible}
       keyExtractor={(row) =>
@@ -368,6 +394,7 @@ export function Diff({
               style={{
                 backgroundColor: c.selected,
                 maxWidth: width || undefined,
+                ...pinned,
                 alignItems: "center",
                 paddingVertical: 2,
               }}
@@ -392,6 +419,7 @@ export function Diff({
             style={{
               backgroundColor: c.selected,
               maxWidth: width || undefined,
+              ...pinned,
               paddingHorizontal: 12,
               flexDirection: "row",
               alignItems: "center",

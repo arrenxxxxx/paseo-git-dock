@@ -521,9 +521,11 @@ for (const compact of [false, true])
       );
       await click("日志");
       assert.match(label(ui.root), /2026-01-02 12:34:09/);
-      await click("所有分支");
+      assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, main);
+      await click("main ▾");
       menuAtButton("日志范围");
-      await dismiss();
+      await click("所有分支");
+      assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, undefined);
       if (!compact) {
         const host = ui.root.findAllByType("View").find((v: any) => v.props.onLayout && v.props.style.direction);
         await act(async () => host.props.onLayout({ nativeEvent: { layout: { width: 1360 } } }));
