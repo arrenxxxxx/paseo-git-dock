@@ -3,7 +3,7 @@ import { defineAgentTool } from "@getpaseo/plugin/server";
 import { chatSettings, chatDiff, appendDiff, diffInput, parseTarget, type Source } from "./shared/chat";
 import { readChat } from "./server/chat";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { discovery, defaultDepth } from "./shared/discovery";
+import { discovery, defaultDepth, scanDepth } from "./shared/discovery";
 import * as rpc from "./shared/api";
 import { changes, diff, diffBase, digest, discover, history, references, resolveRepo } from "./server/git";
 import { apply } from "./server/actions";
@@ -73,7 +73,7 @@ export default function contribute(server: PluginServerContext) {
   );
   async function depth(workspaceId: string) {
     const state = await settings.read();
-    return state.status === "ready" ? (state.values.depths[workspaceId] ?? defaultDepth) : defaultDepth;
+    return state.status === "ready" ? scanDepth(state.values, workspaceId) : defaultDepth;
   }
   async function repo(ctx: PluginHandlerContext, q: { workspaceId: string; repo: string }) {
     return resolveRepo(await root(ctx, q.workspaceId), q.repo, await depth(q.workspaceId));

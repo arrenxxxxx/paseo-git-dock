@@ -78,6 +78,11 @@ test("scan depth is workspace-specific and stops at .git directories and files",
   const read = (workspaceId: string) => handlers.get("dock.refs")!({ workspaceId, repo: "team/app" }, context);
   assert.deepEqual((await read("medium")).branches, []);
   await assert.rejects(read("default"), /Invalid repository/);
+  settings.defaultDepth = 2;
+  assert.deepEqual(await ids("default"), ["repo one", "team/app", "team/linked"]);
+  assert.deepEqual((await read("default")).branches, []);
+  assert.deepEqual(await ids("shallow"), []);
+  await assert.rejects(read("shallow"), /Invalid repository/);
   for (const id of ["team/app/hidden", "team/linked/hidden", "alias/app", "team/../repo one", "/team/app"])
     await assert.rejects(resolveRepo(root, id, 4), /Invalid repository/);
 });

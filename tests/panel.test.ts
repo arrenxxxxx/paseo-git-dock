@@ -64,6 +64,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
         }));
       case "dock.refs":
         return {
+          remotes: [{ name: "origin", url: "" }, { name: "upstream", url: "" }],
           branches: [
             { name: "main", ref: "refs/heads/main", hash: main, upstream: "" },
             { name: "topic", ref: "refs/heads/topic", hash: topic, upstream: "" },
@@ -135,6 +136,10 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     },
     "@getpaseo/plugin/client/ui": {
       Icon: "Icon",
+      SettingsSwitch: "SettingsSwitch",
+      SettingsCard: "SettingsCard",
+      SettingsAction: "SettingsAction",
+      SettingsRow: "SettingsRow",
       useToast: () => ({ error: assert.fail }),
       ScrollView: "ScrollView",
       FlatList: ({ data, renderItem }: any) =>
@@ -150,7 +155,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
     addWorkspacePanel: (p: any) => {
       panels[p.id] = p;
     },
-    addSettingsScreen: () => {},
+    addSettingsScreen: (p: any) => { panels.settings = p; },
     addSlashCommand: (p: any) => { panels[p.name] = p; },
     addTimelineTransformer: (p: any) => { panels[p.id] = p; },
     addTimelineRenderer: (p: any) => { panels[p.kind] = p; },
@@ -171,6 +176,7 @@ for (const compact of [false, true])
     const { Dock, calls, targets, panels, language, saved } = fixture();
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     let ui: any;
+    let buttonY = 40;
     const tick = async () => {
       await act(async () => {
         await new Promise((r) => setTimeout(r, 15));
@@ -185,6 +191,14 @@ for (const compact of [false, true])
       await act(async () => btn.props.onPress());
       await tick();
     };
+    const theme = {
+      colors: { foreground: compact ? "white" : "black", surface0: compact ? "black" : "white" },
+    };
+    const editAppearance = async () => {
+      const action = ui.root.findByType("SettingsAction");
+      assert.match(action.props.label, /布局.*主题与差异配色/);
+      await act(async () => action.props.onPress());
+    };
     try {
       await act(async () => {
         ui = create(
@@ -193,14 +207,13 @@ for (const compact of [false, true])
             { client },
             h(Dock, {
               workspaceId: "w",
-              theme: {
-                colors: { foreground: compact ? "white" : "black", surface0: compact ? "black" : "white" },
-              },
+              theme,
               layout: { compact },
               tab: {},
             }),
+            h(panels.settings.Component, { theme }),
           ),
-          { createNodeMock: () => ({ measureInWindow: (done: Function) => done(620, 40, 100, 32) }) },
+          { createNodeMock: () => ({ measureInWindow: (done: Function) => done(620, buttonY, 100, 32) }) },
         );
       });
       await tick();
@@ -241,15 +254,51 @@ for (const compact of [false, true])
       const dismiss = () => act(async () => ui.root.findByType("Modal").props.onRequestClose());
       const scans = () => calls.filter(([name]) => name === "dock.scan").length;
       const beforeDepth = scans();
+      const buttons = ui.root.findAllByType("Pressable").map((x: any) => x.props.accessibilityLabel ?? label(x));
+      assert.equal(buttons[buttons.indexOf("alpha") + 1], "刷新");
+      assert.equal(buttons[buttons.indexOf("Push") + 1], "更多");
+      assert(!buttons.includes("设置"));
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "扫描深度" }).length, 0);
+      await click("alpha");
+      menuAtButton("选择仓库");
+      const menuText = () => label(ui.root.findByProps({ accessibilityRole: "menu" }));
+      assert.match(menuText(), /扫描深度1/);
       await click("扫描深度");
+      menuAtButton("扫描深度");
       await click("+");
       assert.equal(scans(), beforeDepth);
       await click("应用");
       assert.deepEqual(saved.get("discovery").values.depths, { w: 2 });
       assert.equal(scans(), beforeDepth + 1);
       assert.equal(ui.root.findAllByType("Modal").length, 0);
+      const chat = ui.root.findByType("SettingsSwitch");
+      assert.equal(chat.props.value, false);
+      await act(async () => chat.props.onValueChange(true));
+      assert.equal(saved.get("chat-diff").values.enabled, true);
+      const defaultsRow = ui.root.findByType("SettingsRow");
+      assert.equal(defaultsRow.props.label, "默认扫描深度");
+      const changeDefault = (name: string) => act(async () => {
+        const button = defaultsRow.findAllByType("Pressable").find((x: any) => label(x) === name);
+        assert(!button.props.disabled);
+        await button.props.onPress();
+      });
+      await changeDefault("−");
+      await changeDefault("应用");
+      assert.deepEqual(saved.get("discovery").values, { defaultDepth: 0, depths: { w: 2 } });
+      assert.equal(scans(), beforeDepth + 1);
+      await click("alpha");
+      assert.match(menuText(), /扫描深度2/);
+      await dismiss();
+      await click("抓取选项");
+      menuAtButton("抓取选项");
+      assert.match(menuText(), /清理已失效的远程跟踪分支/);
+      await click("origin");
+      await click("清理已失效的远程跟踪分支");
+      await dismiss();
+      assert(!calls.some(([name]) => name === "dock.run"));
       await click("alpha");
       menuAtButton("选择仓库");
+      assert.match(menuText(), /新建或克隆仓库/);
       assert(floating(search()));
       await act(async () => search().props.onChangeText("beta"));
       assert.equal(ui.root.findAllByProps({ placeholder: "提交说明" })[0], commitField);
@@ -264,6 +313,14 @@ for (const compact of [false, true])
       assert.doesNotMatch(label(ui.root), /↑ 2|↓ 0|upstream\/main/);
       await click("更多");
       menuAtButton("更多");
+      assert.doesNotMatch(menuText(), /差异配色|扫描深度|抓取选项/);
+      assert.match(menuText(), /管理远程.*本地排除规则.*引用日志.*应用补丁/);
+      await click("管理远程");
+      assert.match(label(ui.root.findByType("Modal")), /管理远程仓库/);
+      await dismiss();
+      await click("更多");
+      await click("本地排除规则");
+      assert.equal(calls.filter(([name]) => name === "dock.inspect").at(-1)?.[1].repo, "beta");
       await dismiss();
       await click("main");
       menuAtButton("Git 分支");
@@ -372,7 +429,7 @@ for (const compact of [false, true])
       const draft = "保持原文 · test";
       await act(async () => ui.root.findByProps({ placeholder: "提交说明" }).props.onChangeText(draft));
       const layout = async (name: string, save = true) => {
-        await click("主题与差异配色");
+        await editAppearance();
         await click(name);
         await click(save ? "保存" : "取消");
       };
@@ -464,8 +521,7 @@ for (const compact of [false, true])
       assert.doesNotMatch(label(diffUi.root), /差异配色/);
       const openColors = async () => {
         assert.doesNotMatch(label(ui.root), /差异配色/);
-        await click("更多");
-        await click("差异配色");
+        await editAppearance();
       };
       const setColor = async (value: string) =>
         act(async () => ui.root.findByProps({ placeholder: "#RRGGBB" }).props.onChangeText(value));
@@ -683,6 +739,7 @@ for (const compact of [false, true])
       await act(async () => checkbox("src/index.ts").props.onPress());
       assert.equal(checkbox("src/index.ts").props.accessibilityState.checked, true);
       assert.equal(calls.filter(([m]) => m === "dock.run").length, count);
+      await click("更多");
       await click("工作树");
       assert.match(label(ui.root.findByType("Modal")), /管理工作树/);
       await dismiss();
@@ -695,6 +752,41 @@ for (const compact of [false, true])
         assert.match(label(ui.root), /alpha/);
         assert.equal(calls.filter(([m]) => m === "dock.run").length, count);
       }
+      buttonY = 530;
+      await click("抓取选项");
+      const fetchMenu = ui.root.findByProps({ accessibilityRole: "menu" });
+      assert.equal(fetchMenu.props.style.bottom, 74);
+      assert.equal(fetchMenu.props.style.top, undefined);
+      await click("upstream");
+      await click("清理已失效的远程跟踪分支");
+      await click("抓取");
+      assert.deepEqual(calls.filter(([m]) => m === "dock.run").at(-1)?.[1].op, {
+        kind: "fetch", remote: "upstream", prune: true,
+      });
+      assert.equal(ui.root.findAllByType("Modal").length, 0);
+      await act(async () => { client.setQueryData(["git-dock", "w", 2], []); });
+      await tick();
+      assert.match(label(ui.root), /未发现仓库.*仓库 → 扫描深度/);
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "刷新" }).length, 1);
+      assert.equal(ui.root.findAllByProps({ accessibilityLabel: "更多" }).length, 0);
+      await click("仓库");
+      assert.doesNotMatch(menuText(), /管理远程|本地排除规则/);
+      await click("扫描深度");
+      await click("−");
+      await click("取消");
+      assert.equal(saved.get("discovery").values.depths.w, 2);
+      await click("仓库");
+      await click("新建或克隆仓库");
+      assert.match(label(ui.root.findByType("Modal")), /初始化 Git 仓库/);
+      await dismiss();
+      const beforeInherit = scans();
+      await click("仓库");
+      await click("扫描深度");
+      await click("跟随默认深度");
+      await click("应用");
+      assert.deepEqual(saved.get("discovery").values, { defaultDepth: 0, depths: {} });
+      assert.equal(scans(), beforeInherit + 1);
+      assert(client.getQueryData(["git-dock", "w", 0]));
     } finally {
       await act(async () => ui?.unmount());
       client.clear();

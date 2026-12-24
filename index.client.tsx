@@ -1,3 +1,4 @@
+import { DockSettings } from "./client/DockSettings";
 import { registerChat } from "./client/ChatDiff";
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { diffParams, DiffTab } from "./client/DiffTab";
@@ -5,6 +6,12 @@ import { messages } from "./client/i18n";
 import { Dock, dockParams } from "./client/Dock";
 export default function contribute(client: PluginClientContext) {
   registerChat(client);
+  client.addSettingsScreen({
+    id: "chat-diff",
+    title: "Git Dock",
+    icon: "GitBranch",
+    Component: DockSettings,
+  });
   for (const [id, key, combo] of [
     ["branches", "gitBranches", "Mod+Shift+B"],
     ["push", "push", "Mod+Shift+K"],

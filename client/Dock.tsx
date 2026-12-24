@@ -18,7 +18,7 @@ import * as api from "../shared/api";
 import type { Repo, Branch, Operation, Range, Entry } from "../shared/api";
 import { BranchList, BranchDialog } from "./Branches";
 import { CommitBox, StashForm, StashList } from "./Changes";
-import { Init, Sync, Manage } from "./Sync";
+import { FetchMenu, Init, Sync, Manage } from "./Sync";
 import { Split, CommitMenu, Reader, Rewrite, PatchForm } from "./Revision";
 import { short, type Choice, type DockActions, type Popup } from "./actions";
 import {
@@ -39,10 +39,9 @@ import {
 } from "./ui";
 import { conflicted, hasHistory, hasThreeVersions, staged, stageAction } from "./file-tree";
 import { Files, FileSplit, type FileAction } from "./Files";
-import { ScanButton, useRepositories } from "./Repositories";
+import { ScanDepthControl, useRepositories } from "./Repositories";
 import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
-import { DiffColorsDialog } from "./DiffColors";
 import { useBlockActions } from "./BlockActions";
 import { Log } from "./Log";
 import { LogSplit } from "./LogSplit";
@@ -83,7 +82,6 @@ export function Dock({
   const rows = list.data ?? [],
     id = picked ?? target?.repo ?? saved.repo;
   const active = rows.find((r) => r.repo === id) ?? (target ? undefined : rows[0]);
-  const pickerOpen = rows.length > 0 && !!picker;
   useEffect(() => {
     if (active && active.repo !== id && !list.isFetching) pick(active.repo);
   }, [id, active, list.isFetching]);
@@ -93,36 +91,14 @@ export function Dock({
     bump((n) => n + 1);
     void list.refetch();
   };
-  const tools = (
-    <>
-      <ScanButton
-        iconOnly={!!active && !active.error}
-        workspaceId={workspaceId}
-        settings={settings}
-        depth={depth}
-      />
-      <Btn
-        icon="Plus"
-        iconOnly={!!active && !active.error}
-        on={() => {
-          setPicker(undefined);
-          create(true);
-        }}
-      >
-        {t("repository")}
-      </Btn>
-      <Btn
-        icon="RefreshCw"
-        iconOnly={!!active && !active.error}
-        on={() => {
-          setPicker(undefined);
-          refresh();
-        }}
-        disabled={list.isFetching}
-      >
-        {t("refresh")}
-      </Btn>
-    </>
+  const addRepository = () => {
+    setPicker(undefined);
+    create(true);
+  };
+  const refreshButton = (
+    <Btn icon="RefreshCw" iconOnly quiet on={refresh} disabled={list.isFetching}>
+      {t("refresh")}
+    </Btn>
   );
   const header = (branch?: ReactNode, actions?: ReactNode) => (
     <View style={{ borderBottomWidth: 1, borderColor: c.border }}>
@@ -145,25 +121,19 @@ export function Dock({
             anchor={repoButton}
             open={openPicker}
             title={t("repository")}
-            name={active?.name ?? t("selectRepository")}
+            name={active?.name ?? t("repository")}
             wide={wide}
             narrow={narrow}
-            expanded={pickerOpen}
-            disabled={!rows.length}
+            expanded={!!picker}
           />
+          {refreshButton}
           {branch && !theme.spacious && <Divider />}
           {branch}
           {!narrow && <View style={{ flexGrow: 1, minWidth: 10 }} />}
-          {!narrow && <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>{actions}</View>}
+          {!narrow && actions && <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>{actions}</View>}
         </ScrollView>
       </Theme.Provider>
-      {(narrow || !actions) && (
-        <Strip>
-          {actions}
-          {actions && <Divider />}
-          {tools}
-        </Strip>
-      )}
+      {narrow && actions && <Strip>{actions}</Strip>}
     </View>
   );
   return (
@@ -201,7 +171,7 @@ export function Dock({
             ) : (
               <Workspace
                 key={workspaceId + ":" + active.repo}
-                {...{ workspaceId, repo: active, revision, refresh, narrow, header, tools }}
+                {...{ workspaceId, repo: active, revision, refresh, narrow, header }}
                 wide={wide}
                 target={target}
                 launch={launch}
@@ -214,10 +184,12 @@ export function Dock({
                 }}
               />
             ))}
-          {pickerOpen && picker && (
+          {picker && (
             <RepositoryPicker
               anchor={picker}
+              {...{ workspaceId, settings, depth }}
               rows={rows}
+              add={addRepository}
               active={active}
               close={() => setPicker(undefined)}
               select={(repo) => {
@@ -234,21 +206,40 @@ export function Dock({
 }
 
 function RepositoryPicker({
+  workspaceId,
+  settings,
+  depth,
   anchor,
   rows,
+  add,
   active,
   close,
   select,
 }: {
+  workspaceId: string;
+  settings: ReturnType<typeof useRepositories>["settings"];
+  depth: number;
   anchor: Anchor;
   rows: Repo[];
+  add: () => void;
   active?: Repo;
   close: () => void;
   select: (repo: string) => void;
 }) {
   const { t } = useLabels();
   const c = useColors();
+  const [editingDepth, editDepth] = useState(false);
   const [filter, set] = useState("");
+  if (editingDepth) {
+    return (
+      <Menu anchor={anchor} label={t("scanDepth")} back={() => editDepth(false)} close={close} height={270}>
+        <View style={{ padding: 8, gap: 10 }}>
+          <Note>{t("scanDepthHint")}</Note>
+          <ScanDepthControl {...{ workspaceId, settings, close }} />
+        </View>
+      </Menu>
+    );
+  }
   const query = filter.trim().toLowerCase();
   const matches = rows.filter((r) => (r.name + " " + r.current).toLowerCase().includes(query));
   return (
@@ -256,50 +247,64 @@ function RepositoryPicker({
       anchor={anchor}
       label={t("selectRepository")}
       close={close}
-      width={620}
-      height={54 + 38 * Math.min(10, rows.length)}
-      list
+      width={rows.length ? 620 : 340}
+      height={132 + 38 * Math.min(10, rows.length)}
+      list={!!rows.length}
     >
-      <Field
-        value={filter}
-        set={set}
-        hint={t("searchRepositoriesOrBranches")}
-        autoFocus={Platform.OS === "web"}
-        onEscape={close}
-      />
-      <FlatList
-        data={matches}
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={(r) => r.repo}
-        ListEmptyComponent={<Note>{t("noMatches")}</Note>}
-        renderItem={({ item: r }) => (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: r === active }}
-            onPress={() => select(r.repo)}
-            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              height: 38,
-              paddingHorizontal: 10,
-              gap: 8,
-              borderLeftWidth: 3,
-              borderColor: r === active ? c.accent : "transparent",
-              backgroundColor: r === active ? c.selected : pressed || hovered ? c.surface2 : undefined,
-            })}
-          >
-            <Label grow bold>
-              {r.name}
-            </Label>
-            <Label grow color={c.foregroundMuted}>
-              {r.current}
-            </Label>
-            <Label color={r.error ? c.statusDanger : c.statusSuccess}>
-              {r.error ? "!" : t("filesCount") + " " + r.files.length}
-            </Label>
-          </Pressable>
-        )}
-      />
+      {rows.length > 0 && (
+        <>
+          <Field
+            value={filter}
+            set={set}
+            hint={t("searchRepositoriesOrBranches")}
+            autoFocus={Platform.OS === "web"}
+            onEscape={close}
+          />
+          <FlatList
+            data={matches}
+            keyboardShouldPersistTaps="handled"
+            keyExtractor={(r) => r.repo}
+            ListEmptyComponent={<Note>{t("noMatches")}</Note>}
+            renderItem={({ item: r }) => (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: r === active }}
+                onPress={() => select(r.repo)}
+                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  height: 38,
+                  paddingHorizontal: 10,
+                  gap: 8,
+                  borderLeftWidth: 3,
+                  borderColor: r === active ? c.accent : "transparent",
+                  backgroundColor: r === active ? c.selected : pressed || hovered ? c.surface2 : undefined,
+                })}
+              >
+                <Label grow bold>
+                  {r.name}
+                </Label>
+                <Label grow color={c.foregroundMuted}>
+                  {r.current}
+                </Label>
+                <Label color={r.error ? c.statusDanger : c.statusSuccess}>
+                  {r.error ? "!" : t("filesCount") + " " + r.files.length}
+                </Label>
+              </Pressable>
+            )}
+          />
+        </>
+      )}
+      <View style={rows.length ? { borderTopWidth: 1, borderColor: c.border, padding: 4 } : undefined}>
+        <MenuRow icon="Plus" title={t("getProject") + "…"} on={add} />
+        <MenuRow
+          icon="FolderSearch"
+          title={t("scanDepth")}
+          detail={settings.status === "ready" ? String(depth) : undefined}
+          disabled={settings.status === "loading"}
+          on={() => editDepth(true)}
+        />
+      </View>
     </Menu>
   );
 }
@@ -321,7 +326,6 @@ type Props = {
   refresh: () => void;
   narrow: boolean;
   wide: boolean;
-  tools: ReactNode;
   header: (branch: ReactNode, actions: ReactNode) => ReactNode;
   openTree: (path: string) => void;
 };
@@ -343,7 +347,6 @@ function Workspace({
   narrow,
   wide,
   header,
-  tools,
   openTree,
 }: Props) {
   const { t, feedback, locale } = useLabels();
@@ -352,6 +355,7 @@ function Workspace({
     scope = { workspaceId, repo: r.repo };
   const panels = useWorkspaceLayout(workspaceId);
   const branchButton = useRef<View>(null);
+  const fetchButton = useRef<View>(null);
   const key = ["git-dock-data", workspaceId, r.repo, revision, r.head];
   const [favorites, setFavorites] = useState<string[]>([]);
   const [message, write] = useState<string>(),
@@ -1125,8 +1129,9 @@ function Workspace({
         return <BranchDialog key={p.kind} dock={d} p={p} />;
       case "push":
       case "pull":
-      case "fetch":
         return <Sync dock={d} p={p} />;
+      case "fetch":
+        return <FetchMenu dock={d} anchor={p.anchor} />;
       case "remotes":
       case "worktrees":
         return <Manage dock={d} trees={p.kind === "worktrees"} />;
@@ -1138,14 +1143,15 @@ function Workspace({
         return <Rewrite d={d} hash={p.hash} />;
       case "patch":
         return <PatchForm d={d} />;
-      case "diffColors":
-        return <DiffColorsDialog close={() => show(undefined)} />;
       case "tools":
         return (
           <Menu anchor={p.anchor} label={t("more")} width={330} close={() => show(undefined)}>
-            <MenuRow title={t("diffColors") + "…"} icon="Palette" on={() => show({ kind: "diffColors" })} />
             <MenuRow title={t("manageRemotes") + "…"} icon="Globe" on={() => show({ kind: "remotes" })} />
-            <MenuRow title={t("fetchOptions") + "…"} icon="Download" on={() => show({ kind: "fetch" })} />
+            <MenuRow
+              title={t("localExcludes") + "…"}
+              icon="FileText"
+              on={() => show({ kind: "read", title: "info/exclude", query: { kind: "exclude" } })}
+            />
             <MenuRow title={t("worktrees") + "…"} icon="FolderTree" on={() => show({ kind: "worktrees" })} />
             <MenuRow title={t("reflog") + "…"} icon="History" on={() => show({ kind: "reflog" })} />
             {current && (
@@ -1156,19 +1162,18 @@ function Workspace({
               />
             )}
             <MenuRow title={t("showIgnoredFiles") + "…"} icon="EyeOff" on={() => show({ kind: "ignored" })} />
+            <View style={{ marginVertical: 5, borderTopWidth: 1, borderColor: c.border }} />
             <MenuRow
-              title={t("localExcludes") + "…"}
-              on={() =>
-                show({
-                  kind: "read",
-                  title: "info/exclude",
-                  query: { kind: "exclude" },
-                })
-              }
+              icon="FileText"
+              title={t("createWorkingTreePatch") + "…"}
+              on={() => show({ kind: "export" })}
             />
-            <MenuRow title={t("createWorkingTreePatch") + "…"} on={() => show({ kind: "export" })} />
-            <MenuRow title={t("createStagedPatch") + "…"} on={() => show({ kind: "export", staged: true })} />
-            <MenuRow title={t("applyPatch") + "…"} on={() => show({ kind: "patch" })} />
+            <MenuRow
+              icon="FileText"
+              title={t("createStagedPatch") + "…"}
+              on={() => show({ kind: "export", staged: true })}
+            />
+            <MenuRow icon="FileInput" title={t("applyPatch") + "…"} on={() => show({ kind: "patch" })} />
           </Menu>
         );
       default:
@@ -1233,18 +1238,27 @@ function Workspace({
             narrow={narrow}
           />
           <Tracking key={r.tracking} value={r.tracking} narrow={narrow} />
-          <Btn icon="FolderTree" iconOnly={narrow} on={() => show({ kind: "worktrees" })}>
-            {t("worktrees")}
-          </Btn>
         </View>,
         <>
-          <Btn
-            icon={narrow ? undefined : "Download"}
-            disabled={!!busy}
-            on={() => run("Fetch", { kind: "fetch" })}
-          >
-            {locale === "zh-CN" ? "Fetch" : t("fetch")}
-          </Btn>
+          <View ref={fetchButton} collapsable={false} style={{ flexDirection: "row" }}>
+            <Btn
+              segment="start"
+              icon={narrow ? undefined : "Download"}
+              disabled={!!busy}
+              on={() => run("Fetch", { kind: "fetch" })}
+            >
+              {locale === "zh-CN" ? "Fetch" : t("fetch")}
+            </Btn>
+            <Btn
+              segment="end"
+              icon="ChevronDown"
+              iconOnly
+              disabled={!!busy}
+              on={() => openAt(fetchButton.current, (anchor) => show({ kind: "fetch", anchor }))}
+            >
+              {t("fetchOptions")}
+            </Btn>
+          </View>
           <Btn
             color={narrow ? c.link : toolbar.link}
             icon={narrow ? undefined : "ArrowDownLeft"}
@@ -1261,9 +1275,8 @@ function Workspace({
           >
             {locale === "zh-CN" ? "Push" : t("push")}
           </Btn>
-          {!narrow && <Divider />}
-          <MenuButton icon={narrow ? undefined : "Ellipsis"} on={(anchor) => show({ kind: "tools", anchor })}>
-            {t("more")} ▾
+          <MenuButton icon="Ellipsis" iconOnly quiet on={(anchor) => show({ kind: "tools", anchor })}>
+            {t("more")}
           </MenuButton>
         </>,
       )}
@@ -1287,11 +1300,6 @@ function Workspace({
           </Tab>
         ))}
         {!file && blocks.controls}
-        <View style={{ flexGrow: 1 }} />
-        {!narrow && tools}
-        <Btn icon="Settings" iconOnly on={() => show({ kind: "diffColors" })}>
-          {t("diffColors")}
-        </Btn>
       </Strip>
       {r.operation && (
         <Bar wrap>

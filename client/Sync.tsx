@@ -1,3 +1,4 @@
+import { Menu, type Anchor } from "./Menu";
 import { useLabels } from "./i18n";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -55,13 +56,55 @@ export function Init({
   );
 }
 
-export function Sync({
-  dock,
-  p,
-}: {
-  dock: DockActions;
-  p: Extract<Popup, { kind: "pull" | "push" | "fetch" }>;
-}) {
+export function FetchMenu({ dock, anchor }: { dock: DockActions; anchor: Anchor }) {
+  const { t } = useLabels();
+  const { refs, repo, run, show } = dock;
+  const remotes = refs?.remotes ?? [];
+  const [selected, select] = useState<string>();
+  const [prune, clean] = useState(false);
+  const remote =
+    selected ?? remotes.find((x) => repo.tracking.startsWith(x.name + "/"))?.name ?? remotes[0]?.name;
+  return (
+    <Menu anchor={anchor} label={t("fetchOptions")} width={310} height={330} close={() => show()}>
+      {remotes.map(({ name }) => (
+        <MenuRow
+          key={name}
+          title={name}
+          icon={name === remote ? "Check" : "Globe"}
+          active={name === remote}
+          on={() => select(name)}
+        />
+      ))}
+      <MenuRow icon="Settings" title={t("manageRemotes") + "…"} on={() => show({ kind: "remotes" })} />
+      <MenuRow
+        title={t("pruneObsoleteRemoteRefs")}
+        icon={prune ? "SquareCheck" : "Square"}
+        active={prune}
+        on={() => clean(!prune)}
+      />
+      {refs?.shallow && (
+        <MenuRow
+          title={t("fetchFullHistory")}
+          icon="History"
+          disabled={!remote}
+          on={() => run(t("fetchFullHistory"), { kind: "fetch", remote, unshallow: true })}
+        />
+      )}
+      <View style={{ padding: 5 }}>
+        <Btn
+          primary
+          icon="Download"
+          disabled={!remote}
+          on={() => run(t("fetch"), { kind: "fetch", remote, prune })}
+        >
+          {t("fetch")}
+        </Btn>
+      </View>
+    </Menu>
+  );
+}
+
+export function Sync({ dock, p }: { dock: DockActions; p: Extract<Popup, { kind: "pull" | "push" }> }) {
   const { t } = useLabels();
 
   const { repo: r, refs, show, run } = dock;
@@ -73,13 +116,11 @@ export function Sync({
   const [force, lease] = useState(false),
     [tags, include] = useState(false),
     [track, link] = useState(!r.tracking),
-    [auto, stash] = useState(false),
-    [prune, clean] = useState(false);
+    [auto, stash] = useState(false);
   const [method, choose] = useState<"ff-only" | "merge" | "rebase">("ff-only");
   const read = useRpc(inspect);
   const push = p.kind === "push",
-    pull = p.kind === "pull",
-    title = push ? t("push") : pull ? t("pull") : t("fetch");
+    title = push ? t("push") : t("pull");
   const target = { remote, branch };
   const outgoing = useQuery({
     queryKey: ["outgoing", dock.scope, r.head, dock.revision, p.hash, remote, branch],
@@ -101,9 +142,7 @@ export function Sync({
       title,
       push
         ? { kind: "push", target, hash: p.hash, force, tags, track }
-        : pull
-          ? { kind: "pull", target, method, autoStash: auto }
-          : { kind: "fetch", remote, prune },
+        : { kind: "pull", target, method, autoStash: auto },
     );
   return (
     <Dialog
@@ -113,12 +152,7 @@ export function Sync({
       actions={
         <>
           <Btn on={close}>{t("cancel")}</Btn>
-          <Btn
-            primary
-            danger={force}
-            disabled={!remote || (p.kind !== "fetch" && !branch.trim())}
-            on={submit}
-          >
+          <Btn primary danger={force} disabled={!remote || !branch.trim()} on={submit}>
             {force ? t("forcePushWithLease") : title}
           </Btn>
         </>
@@ -134,69 +168,54 @@ export function Sync({
           {t("manageRemotes") + "…"}
         </Btn>
       </Strip>
-      {p.kind !== "fetch" ? (
+      <Note>
+        {push
+          ? (p.hash ? short(p.hash) : r.current) + "  →  " + remote + "/" + branch
+          : remote + "/" + branch + "  →  " + r.current}
+      </Note>
+      <Field value={branch} set={name} hint={t("remoteBranchName")} />
+      <Strip>
+        {refs?.branches
+          .filter((x) => x.ref.startsWith("refs/remotes/" + remote + "/") && x.name.includes(branch))
+          .slice(0, 10)
+          .map((x) => (
+            <Btn key={x.ref} on={() => name(x.name.slice(remote.length + 1))}>
+              {x.name}
+            </Btn>
+          ))}
+      </Strip>
+      {push ? (
         <>
-          <Note>
-            {push
-              ? (p.hash ? short(p.hash) : r.current) + "  →  " + remote + "/" + branch
-              : remote + "/" + branch + "  →  " + r.current}
+          <Label bold>{t("outgoingCommits")}</Label>
+          <Note error={!!outgoing.error}>
+            {outgoing.error?.message ??
+              (outgoing.data === undefined ? t("reading") + "…" : outgoing.data || t("noNewCommits"))}
           </Note>
-          <Field value={branch} set={name} hint={t("remoteBranchName")} />
-          <Strip>
-            {refs?.branches
-              .filter((x) => x.ref.startsWith("refs/remotes/" + remote + "/") && x.name.includes(branch))
-              .slice(0, 10)
-              .map((x) => (
-                <Btn key={x.ref} on={() => name(x.name.slice(remote.length + 1))}>
-                  {x.name}
-                </Btn>
-              ))}
-          </Strip>
-          {push ? (
-            <>
-              <Label bold>{t("outgoingCommits")}</Label>
-              <Note error={!!outgoing.error}>
-                {outgoing.error?.message ??
-                  (outgoing.data === undefined ? t("reading") + "…" : outgoing.data || t("noNewCommits"))}
-              </Note>
-              {!p.hash && (
-                <Check value={track} set={link}>
-                  {t("setUpstream")}
-                </Check>
-              )}
-              <Check value={tags} set={include}>
-                {t("pushAllTagsToo")}
-              </Check>
-              <Check value={force} set={lease}>
-                {t("forcePushForceWithLease")}
-              </Check>
-              {force && <Note error>{t("mayOverwriteRemoteCommitsRejected")}</Note>}
-            </>
-          ) : (
-            <>
-              <Bar wrap>
-                {(["ff-only", "merge", "rebase"] as const).map((x, i) => (
-                  <Btn key={x} active={x === method} on={() => choose(x)}>
-                    {[t("fastForwardOnly"), t("merge"), t("rebaseLabel")][i]}
-                  </Btn>
-                ))}
-              </Bar>
-              <Check value={auto} set={stash}>
-                {t("autoStashLocalChanges")}
-              </Check>
-            </>
+          {!p.hash && (
+            <Check value={track} set={link}>
+              {t("setUpstream")}
+            </Check>
           )}
+          <Check value={tags} set={include}>
+            {t("pushAllTagsToo")}
+          </Check>
+          <Check value={force} set={lease}>
+            {t("forcePushForceWithLease")}
+          </Check>
+          {force && <Note error>{t("mayOverwriteRemoteCommitsRejected")}</Note>}
         </>
       ) : (
         <>
-          <Check value={prune} set={clean}>
-            {t("pruneObsoleteRemoteRefs")}
+          <Bar wrap>
+            {(["ff-only", "merge", "rebase"] as const).map((x, i) => (
+              <Btn key={x} active={x === method} on={() => choose(x)}>
+                {[t("fastForwardOnly"), t("merge"), t("rebaseLabel")][i]}
+              </Btn>
+            ))}
+          </Bar>
+          <Check value={auto} set={stash}>
+            {t("autoStashLocalChanges")}
           </Check>
-          {refs?.shallow && (
-            <Btn on={() => run(t("fetchFullHistory"), { kind: "fetch", remote, unshallow: true })}>
-              {t("fetchFullHistory")}
-            </Btn>
-          )}
         </>
       )}
     </Dialog>

@@ -6,7 +6,7 @@ import {
   type PluginClientContext,
   type PluginTimelineItemProps,
 } from "@getpaseo/plugin/client";
-import { Markdown, Icon, SettingsSwitch, ScrollView } from "@getpaseo/plugin/client/ui";
+import { Markdown, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -16,7 +16,6 @@ import {
   diffInput,
   parseTarget,
   chatDiff,
-  chatSettings,
   source,
   splitChat,
   type Source,
@@ -552,30 +551,6 @@ export function registerChat(client: PluginClientContext) {
       const result = parseTarget(diffInput.parse(input));
       if (!result.success) throw Error("/git-diff [staged | SHA | JSON]");
       await rpc(appendDiff, { agentId: agent.id, source: result.data });
-    },
-  });
-  client.addSettingsScreen({
-    id: "chat-diff",
-    title: messages.message("chatDiff"),
-    icon: "GitCompare",
-    Component: ({ theme }) => {
-      const settings = useSettings(chatSettings);
-      const { t } = useLabels();
-      return (
-        <Theme.Provider value={useDockTheme(theme)}>
-          <SettingsSwitch
-            label={t("chatDiff")}
-            hint={t("chatHint")}
-            disabled={settings.status !== "ready"}
-            value={settings.status === "ready" && settings.values.enabled}
-            onValueChange={(enabled) => {
-              if (settings.status === "ready") void settings.save({ enabled }, settings.revision);
-            }}
-          />
-
-          {settings.saveError && <Note error>{settings.saveError}</Note>}
-        </Theme.Provider>
-      );
     },
   });
   client.addTimelineTransformer({

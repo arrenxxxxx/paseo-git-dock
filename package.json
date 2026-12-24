@@ -5,7 +5,7 @@
     "paseo", "paseo-plugin", "git", "git-client", "git-gui", "git-diff",
     "diff", "diff-viewer", "git-history", "staging", "worktree", "merge-conflicts"
   ],
-  "version": "0.3.1",
+  "version": "0.3.2",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

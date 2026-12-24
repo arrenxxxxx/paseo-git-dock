@@ -81,11 +81,11 @@ Comparisons between historical revisions are read-only. Choose **Local worktree*
 
 ## Layout, theme and diff colors
 
-Open the settings icon in the navigation bar, choose Compact (tree and side-by-side diff) or Spacious (flat list and unified diff), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
+Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (tree and side-by-side diff) or Spacious (flat list and unified diff), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
 
 ![Spacious layout in Ocean with a flat file list and unified diff](assets/spacious-en.jpg)
 
-Open **More → Theme & diff colors** and choose Paper, Ocean, Forest, Iris, Amber, IDEA Darcula or Classic 0.2.1. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. Each preset remembers custom colors separately for light and dark modes. The main panel and separate diff tabs share these settings on this device.
+In the same dialog, choose Paper, Ocean, Forest, Iris, Amber, IDEA Darcula or Classic 0.2.1. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. Each preset remembers custom colors separately for light and dark modes. The main panel and separate diff tabs share these settings on this device.
 
 <img src="assets/colors-en.jpg" width="560" alt="Layout, seven themes and inline highlight preview">
 
@@ -98,7 +98,9 @@ Open **More → Theme & diff colors** and choose Paper, Ocean, Forest, Iris, Amb
 
 Use ⌘ instead of Ctrl on macOS. Customize shortcuts in Paseo settings.
 
-- **Branch name** opens checkout, merge, rebase, upstream and tag actions. **More** manages remotes, worktrees, patches and ignore rules.
+- **Branch name** opens checkout, merge, rebase, upstream and tag actions. Select **… (More)** beside **Push** for worktrees, the reflog, ignored files and patch actions.
+- Click the **repository name** to switch, create or clone a repository. Use the arrow beside **Fetch** to choose a remote and set pruning for one fetch.
+- Open **… (More)** to manage remotes and local excludes for the current repository.
 - **Stash** saves and restores individual files. Shelves are Git stashes labeled `[Shelf]`. Clearing stashes also removes shelves.
 - **Conflicts** let you accept either side or edit the merge result. Regular diffs do not accept direct text edits.
 
@@ -109,7 +111,7 @@ The interface follows Paseo’s language setting for Simplified Chinese, English
 <details>
 <summary>Limits and local development</summary>
 
-- Set **Scan depth** in the toolbar per workspace. 0 checks only the root. The default of 1 includes direct children. Discovery stops descending at any `.git` file or directory. Each repository is independent. Git uses the host’s credentials, SSH agent, signing setup, filters and hooks. No telemetry or automatic fetch.
+- Set the default scan depth in the Git Dock plugin settings. Select **Repository → Scan depth** to override it for a workspace or choose **Use default depth** and click **Apply**. 0 checks only the root. The default of 1 includes direct children. Discovery stops descending at any `.git` file or directory. Each repository is independent. Git uses the host’s credentials, SSH agent, signing setup, filters and hooks. No telemetry or automatic fetch.
 - Arrows work on changes to tracked text files. Undo history is session-only and clears on reload. Undo all checks the affected targets first and stops if their content changed externally. Refresh after external edits.
 - Renames appear as deletions and additions. Conflict editing supports regular text files up to 4 MB. Interactive rebase supports linear ranges within the last 500 commits. Coordinate with collaborators before rewriting published history.
 - Commands time out after 120 seconds with an 8 MiB limit per output stream. Check the console if a multi-step operation fails.

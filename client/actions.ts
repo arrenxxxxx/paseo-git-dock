@@ -12,10 +12,10 @@ export type Popup =
   | { kind: "command"; text: string }
   | { kind: "new"; from: Choice }
   | { kind: "branch"; branch: Branch; anchor: Anchor }
-  | { kind: "push" | "pull" | "fetch"; hash?: string; target?: string }
+  | { kind: "fetch"; anchor: Anchor }
+  | { kind: "push" | "pull"; hash?: string; target?: string }
   | { kind: "stash"; paths?: string[] }
   | { kind: "tools"; anchor: Anchor }
-  | { kind: "diffColors" }
   | { kind: "remotes" | "worktrees" | "patch" }
   | { kind: "ignored" | "reflog" }
   | { kind: "commit"; hash: string; anchor: Anchor }

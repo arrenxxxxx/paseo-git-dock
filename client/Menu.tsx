@@ -18,6 +18,7 @@ export function MenuButton({
   icon,
   label,
   iconOnly,
+  quiet,
   expand,
 }: {
   on: (anchor: Anchor) => void;
@@ -25,6 +26,7 @@ export function MenuButton({
   icon?: string;
   label?: string;
   iconOnly?: boolean;
+  quiet?: boolean;
   expand?: boolean;
 }) {
   const ref = useRef<View>(null);
@@ -33,7 +35,8 @@ export function MenuButton({
       <Btn
         icon={icon}
         label={label}
-        compact={iconOnly}
+        compact={iconOnly && !quiet}
+        quiet={quiet}
         iconOnly={iconOnly}
         multiline={expand}
         on={() => openAt(ref.current, on)}

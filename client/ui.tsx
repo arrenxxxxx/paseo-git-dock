@@ -154,6 +154,8 @@ export function Btn({
   label,
   iconOnly,
   compact,
+  quiet,
+  segment,
   multiline,
 }: ButtonState & {
   children: ReactNode;
@@ -161,6 +163,8 @@ export function Btn({
   label?: string;
   iconOnly?: boolean;
   compact?: boolean;
+  quiet?: boolean;
+  segment?: "start" | "end";
   multiline?: boolean;
   wide?: boolean;
   color?: string;
@@ -185,12 +189,19 @@ export function Btn({
       accessibilityState={{ selected: active, disabled }}
       disabled={disabled}
       onPress={on}
-      style={(state) => ({
+      style={(state: Interaction) => ({
         ...controlStyle(c, state, { primary, danger, active, disabled }),
+        ...(quiet && {
+          borderColor: state.focused ? c.link : "transparent",
+          backgroundColor: !disabled && (state.hovered || state.pressed) ? c.surface2 : "transparent",
+          opacity: disabled ? 0.5 : 1,
+        }),
+        ...(segment === "start" && { borderTopEndRadius: 0, borderBottomEndRadius: 0, borderEndWidth: 0 }),
+        ...(segment === "end" && { borderTopStartRadius: 0, borderBottomStartRadius: 0 }),
         paddingHorizontal: compact || iconOnly ? 5 : 8,
         paddingVertical: compact ? 2 : 5,
         minHeight: compact ? 26 : 31,
-        minWidth: compact ? 26 : 30,
+        minWidth: compact || segment === "end" ? 26 : 30,
         flex: wide ? 1 : undefined,
         flexDirection: "row",
         justifyContent: "center",

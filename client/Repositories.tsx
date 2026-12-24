@@ -3,16 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { View } from "react-native";
 import { scan } from "../shared/api";
-import { defaultDepth, discovery } from "../shared/discovery";
+import { defaultDepth, discovery, scanDepth } from "../shared/discovery";
 import { useLabels } from "./i18n";
-import { Btn, Dialog, Label, Note } from "./ui";
+import { Btn, Check, Label, Note } from "./ui";
 
 type Settings = SettingsState<typeof discovery.schema>;
 
 export function useRepositories(workspaceId: string, enabled = true) {
   const settings = useSettings(discovery);
-  const depth =
-    settings.status === "ready" ? (settings.values.depths[workspaceId] ?? defaultDepth) : defaultDepth;
+  const depth = settings.status === "ready" ? scanDepth(settings.values, workspaceId) : defaultDepth;
   const read = useRpc(scan);
   const list = useQuery({
     queryKey: ["git-dock", workspaceId, depth],
@@ -25,82 +24,72 @@ export function useRepositories(workspaceId: string, enabled = true) {
   return { list, settings, depth };
 }
 
-export function ScanButton({
-  workspaceId,
+export function ScanDepthControl({
   settings,
-  depth,
-  iconOnly,
+  workspaceId,
+  close,
 }: {
-  workspaceId: string;
   settings: Settings;
-  depth: number;
-  iconOnly?: boolean;
+  workspaceId?: string;
+  close?: () => void;
 }) {
   const { t } = useLabels();
-  const [draft, edit] = useState<{ value: number; revision: string }>();
-  const close = () => edit(undefined);
+  if (settings.status === "loading") return <Note>{t("loading")}</Note>;
+  if (settings.status !== "ready") {
+    return (
+      <View>
+        <Note error>{settings.error}</Note>
+        <Btn on={() => void settings.reload()}>{t("refresh")}</Btn>
+      </View>
+    );
+  }
+  return <DepthEditor key={settings.revision} settings={settings} workspaceId={workspaceId} close={close} />;
+}
+
+function DepthEditor({
+  settings,
+  workspaceId,
+  close,
+}: {
+  settings: Extract<Settings, { status: "ready" }>;
+  workspaceId?: string;
+  close?: () => void;
+}) {
+  const { t } = useLabels();
+  const { values, saving } = settings;
+  const initial = workspaceId === undefined ? values.defaultDepth : values.depths[workspaceId];
+  const [draft, edit] = useState<number | undefined>(initial);
+  const depth = draft ?? values.defaultDepth;
+  async function apply() {
+    const next = { ...values, depths: { ...values.depths } };
+    if (workspaceId === undefined) next.defaultDepth = depth;
+    else if (draft === undefined) delete next.depths[workspaceId];
+    else next.depths[workspaceId] = draft;
+    if (await settings.save(next, settings.revision)) close?.();
+  }
   return (
-    <>
-      <Btn
-        icon="FolderSearch"
-        iconOnly={iconOnly}
-        disabled={settings.status === "loading"}
-        on={() => edit({ value: depth, revision: settings.status === "ready" ? settings.revision : "" })}
-      >
-        {t("scanDepth")}
-      </Btn>
-      {draft && settings.status === "ready" && (
-        <Dialog
-          title={t("scanDepth")}
-          close={close}
-          actions={
-            <>
-              <Btn on={close}>{t("cancel")}</Btn>
-              <Btn
-                primary
-                disabled={settings.saving}
-                on={async () => {
-                  const depths = { ...settings.values.depths, [workspaceId]: draft.value };
-                  if (await settings.save({ depths }, draft.revision)) close();
-                }}
-              >
-                {t("apply")}
-              </Btn>
-            </>
-          }
-        >
-          <Note>{t("scanDepthHint")}</Note>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 }}>
-            <Btn disabled={!draft.value} on={() => edit({ ...draft, value: draft.value - 1 })}>
-              −
-            </Btn>
-            <Label title bold>
-              {draft.value}
-            </Label>
-            <Btn on={() => edit({ ...draft, value: draft.value + 1 })}>+</Btn>
-            <Btn on={() => edit({ ...draft, value: defaultDepth })}>{t("reset")}</Btn>
-          </View>
-          {settings.saveError && <Note error>{settings.saveError}</Note>}
-        </Dialog>
+    <View style={{ gap: 8 }}>
+      {workspaceId !== undefined && (
+        <Check value={draft === undefined} set={(inherit) => edit(inherit ? undefined : depth)}>
+          {t("useDefaultDepth")} · {values.defaultDepth}
+        </Check>
       )}
-      {draft && (settings.status === "error" || settings.status === "invalid") && (
-        <Dialog
-          title={t("scanDepth")}
-          close={close}
-          actions={
-            <Btn
-              on={() => {
-                close();
-                void settings.reload();
-              }}
-            >
-              {t("refresh")}
-            </Btn>
-          }
-        >
-          <Note error>{settings.error}</Note>
-        </Dialog>
-      )}
-    </>
+      <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+        <Btn disabled={saving || !depth} on={() => edit(depth - 1)}>
+          −
+        </Btn>
+        <Label title bold>
+          {depth}
+        </Label>
+        <Btn disabled={saving} on={() => edit(depth + 1)}>
+          +
+        </Btn>
+        {close && <Btn on={close}>{t("cancel")}</Btn>}
+        <Btn primary disabled={saving || draft === initial} on={apply}>
+          {t("apply")}
+        </Btn>
+      </View>
+      {settings.saveError && <Note error>{settings.saveError}</Note>}
+    </View>
   );
 }
