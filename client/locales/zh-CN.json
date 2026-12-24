@@ -128,7 +128,7 @@
   "defaultScanDepth": "默认扫描深度",
   "defaultScanDepthHint": "适用于本机上未单独设置深度的工作区。0 只查根目录，1 再查一层。",
   "useDefaultDepth": "跟随默认深度",
-  "scanDepthHint": "仅对当前工作区生效。0 只查根目录，1 再查一层。遇到 .git 就停止向下扫描。",
+  "scanDepthHint": "仅对当前工作区生效。0 只查根目录，1 再查一层。遇到 .git 文件或非空的 .git 目录时停止向下扫描。",
   "noRepo": "未发现仓库。可在「仓库 → 扫描深度」中扩大搜索范围。",
   "searchRepositoriesOrBranches": "搜索仓库或当前分支",
   "changes": "变更",

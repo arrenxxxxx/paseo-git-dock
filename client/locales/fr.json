@@ -128,7 +128,7 @@
   "defaultScanDepth": "Profondeur de recherche par défaut",
   "defaultScanDepthHint": "Pour les espaces de travail de cet hôte sans réglage spécifique. 0 limite la recherche à la racine, 1 inclut ses sous-dossiers directs.",
   "useDefaultDepth": "Utiliser la profondeur par défaut",
-  "scanDepthHint": "Pour cet espace de travail uniquement. 0 limite la recherche à la racine, 1 inclut ses sous-dossiers directs. La recherche s’arrête à .git.",
+  "scanDepthHint": "Pour cet espace de travail uniquement. 0 limite la recherche à la racine, 1 inclut ses sous-dossiers directs. La recherche s’arrête à chaque fichier .git ou dossier .git non vide.",
   "noRepo": "Aucun dépôt trouvé. Ajustez la profondeur de recherche dans le menu des dépôts.",
   "searchRepositoriesOrBranches": "Chercher un dépôt ou une branche",
   "changes": "Modifications",

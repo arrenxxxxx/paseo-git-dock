@@ -128,7 +128,7 @@
   "defaultScanDepth": "Default scan depth",
   "defaultScanDepthHint": "Applies to workspaces on this host without an override. 0 checks only the root. 1 includes direct children.",
   "useDefaultDepth": "Use default depth",
-  "scanDepthHint": "Only for this workspace. 0 checks the root and 1 includes direct children. Scanning stops at each .git file or directory.",
+  "scanDepthHint": "Only for this workspace. 0 checks the root and 1 includes direct children. Scanning stops at each .git file or nonempty .git directory.",
   "noRepo": "No repositories found. Open Repository → Scan depth to search deeper.",
   "searchRepositoriesOrBranches": "Search repositories or branches",
   "changes": "Changes",

@@ -128,7 +128,7 @@
   "defaultScanDepth": "Profundidade padrão da busca",
   "defaultScanDepthHint": "Para espaços de trabalho deste host sem configuração própria. 0 verifica apenas a raiz e 1 inclui as subpastas diretas.",
   "useDefaultDepth": "Usar profundidade padrão",
-  "scanDepthHint": "Apenas para este espaço de trabalho. 0 verifica a raiz e 1 inclui as subpastas diretas. A busca para ao encontrar .git.",
+  "scanDepthHint": "Apenas para este espaço de trabalho. 0 verifica a raiz e 1 inclui as subpastas diretas. A busca para ao encontrar um arquivo .git ou uma pasta .git não vazia.",
   "noRepo": "Nenhum repositório encontrado. Ajuste a profundidade da busca no menu de repositórios.",
   "searchRepositoriesOrBranches": "Buscar repositório ou branch",
   "changes": "Alterações",

@@ -46,7 +46,7 @@ async function setup(t: TestContext) {
   await write(file, "base\n");
   return { file, root, dir, g, write, state, act };
 }
-test("scan depth is workspace-specific and stops at .git directories and files", async (t) => {
+test("scan depth skips empty .git directories but stops at repositories and worktrees", async (t) => {
   const { root, dir, g } = await setup(t);
   await g("add", ".");
   await g("commit", "-m", "base");
@@ -57,6 +57,9 @@ test("scan depth is workspace-specific and stops at .git directories and files",
   await g("worktree", "add", "--detach", join(root, "team/linked"), "HEAD");
   await git(root, "init", "team/linked/hidden");
   await symlink(join(root, "team"), join(root, "alias"), "dir");
+  await mkdir(join(root, ".git"));
+  await mkdir(join(root, "team/.git"));
+  await assert.rejects(resolveRepo(root, "."), /Repository no longer available/);
 
   const handlers = new Map<string, Function>();
   const settings = discovery.schema.parse({ depths: { shallow: 0, medium: 2, deep: 4 } });

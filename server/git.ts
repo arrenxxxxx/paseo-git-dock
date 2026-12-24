@@ -56,10 +56,14 @@ export async function gitEnv(cwd: string, env: NodeJS.ProcessEnv, ...args: strin
 }
 export const digest = (s: string) => createHash("sha256").update(s).digest("hex");
 async function marker(dir: string) {
-  return lstat(join(dir, ".git")).catch((e) => {
+  const path = join(dir, ".git");
+  const entry = await lstat(path).catch((e) => {
     if (e.code !== "ENOENT") throw e;
     return undefined;
   });
+  // Empty .git placeholders must not hide nested repositories.
+  if (entry?.isDirectory() && (await readdir(path)).length === 0) return undefined;
+  return entry;
 }
 const validPart = (part: string) =>
   !!part && part !== "." && part !== ".." && part.toLowerCase() !== ".git" && !/[\\/:\0]/.test(part);

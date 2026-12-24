@@ -10,7 +10,7 @@ Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Lay
 
 Preview and save one of seven presets in the same dialog. The panel and separate diff tabs share it on this device. Git Dock follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
 
-Requires Paseo 0.21.3 or later, Git on the daemon PATH and a trusted workspace. Developed on Linux with Git 2.53. Configure Git identity, signing and noninteractive credentials on the host. Plugin settings set the default scan depth. The repository menu lets you override it per workspace. The default includes the root and direct children. Discovery stops at each .git file or directory.
+Requires Paseo 0.21.3 or later, Git on the daemon PATH and a trusted workspace. Developed on Linux with Git 2.53. Configure Git identity, signing and noninteractive credentials on the host. Plugin settings set the default scan depth. The repository menu lets you override it per workspace. The default includes the root and direct children. Discovery stops at each .git file or nonempty .git directory.
 
 The plugin reads local Git history, configuration and files. Explicit actions can change files, staging, refs, repositories and published history, run configured hooks or contact remotes. Fetch, staging and diff arrows take effect immediately. Use Undo last action or Undo all above the diff for arrow and selected-line actions within the current comparison. Each diff tab tracks its own session history. Whole-file actions and commits are excluded. Commit uses the entire index by default. File selection commits whole selected files including unstaged changes. Shelves use labeled Git stashes. No telemetry or automatic fetch.
 
