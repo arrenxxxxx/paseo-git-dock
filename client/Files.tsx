@@ -1,11 +1,67 @@
 import { Menu } from "./Menu";
 import { useLabels } from "./i18n";
-import { useMemo, useState, useContext } from "react";
-import { Platform, View, Pressable, Text } from "react-native";
+import { useMemo, useState, useContext, useRef, type ReactNode } from "react";
+import { Platform, View, Pressable, Text, type ViewStyle } from "react-native";
 import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
-import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans } from "./ui";
+import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans, pathWrap } from "./ui";
 import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
+
+export function FileSplit({ narrow, children, preview }: {
+  narrow: boolean;
+  children: ReactNode;
+  preview: ReactNode;
+}) {
+  const { colors: c, spacious } = useContext(Theme);
+  const { t, locale } = useLabels();
+  const [width, measure] = useState(0);
+  const [preferred, resize] = useState<number>();
+  const [dragging, drag] = useState(false);
+  const start = useRef({ x: 0, size: 0 });
+  const min = 260;
+  const max = width ? Math.max(min, width - 370) : 308;
+  const clamp = (value: number) => Math.max(min, Math.min(max, value));
+  const size = clamp(preferred ?? (spacious ? 308 : 292));
+
+  return (
+    <View style={{ ...fill, flexDirection: "row" }} onLayout={(e) => measure(e.nativeEvent.layout.width)}>
+      <View style={{ width: narrow ? "100%" : size, backgroundColor: c.surface1 }}>{children}</View>
+      {!narrow && (
+        <View
+          accessible
+          accessibilityRole="adjustable"
+          accessibilityLabel={t("changedFiles")}
+          accessibilityValue={{ min, max, now: size }}
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(e) => resize(clamp(size + (e.nativeEvent.actionName === "increment" ? 32 : -32)))}
+          onStartShouldSetResponder={() => true}
+          onResponderGrant={(e) => {
+            start.current = { x: e.nativeEvent.pageX, size };
+            drag(true);
+          }}
+          onResponderMove={(e) => {
+            const delta = e.nativeEvent.pageX - start.current.x;
+            resize(clamp(start.current.size + (locale === "ar" ? -delta : delta)));
+          }}
+          onResponderTerminationRequest={() => false}
+          onResponderRelease={() => drag(false)}
+          onResponderTerminate={() => drag(false)}
+          style={{
+            width: 10,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: c.surface1,
+            ...(Platform.OS === "web" ? { cursor: "col-resize", touchAction: "none", userSelect: "none" } : {}),
+          } as ViewStyle}
+        >
+          <View style={{ position: "absolute", width: 1, height: "100%", backgroundColor: dragging ? c.link : c.border }} />
+          <View style={{ width: 4, height: 42, borderRadius: 2, backgroundColor: dragging ? c.link : c.foregroundMuted }} />
+        </View>
+      )}
+      {preview}
+    </View>
+  );
+}
 
 const fileTones = {
   Coffee: "statusWarning",
@@ -148,7 +204,7 @@ export function Files({
         keyExtractor={(r) => r.key}
         ListEmptyComponent={<Note>{filter ? t("noMatches") : t("noChangedFiles")}</Note>}
         renderItem={({ item: r }) => {
-          const inset = spacious && flat ? 12 : 6 + Math.min(5, r.depth) * 13;
+          const inset = spacious && flat ? 12 : 6 + Math.min(r.depth, 5) * 13;
           const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
           const context =
             Platform.OS === "web"
@@ -234,9 +290,9 @@ export function Files({
                     <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
                   )}
                   <Text
-                    numberOfLines={1}
-                    ellipsizeMode="middle"
                     style={{
+                      ...pathWrap,
+                      minWidth: 0,
                       fontFamily: sans,
                       fontSize: r.kind === "group" ? size : size - 1,
                       color: tone,
@@ -344,11 +400,11 @@ export function Files({
                 })}
               >
                 <Icon name={icon} color={tint} size={16} />
-                <View style={{ ...fill, flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <View style={fill}>
                   <Text
-                    numberOfLines={1}
-                    ellipsizeMode="middle"
                     style={{
+                      ...pathWrap,
+                      minWidth: 0,
                       flexShrink: 1,
                       fontSize: size,
                       fontFamily: sans,
@@ -361,10 +417,8 @@ export function Files({
                   </Text>
                   {!!r.parent && (
                     <Text
-                      numberOfLines={1}
-                      ellipsizeMode="head"
                       style={{
-                        maxWidth: "40%",
+                        ...pathWrap,
                         fontSize: size - 2,
                         fontFamily: sans,
                         color: c.foregroundMuted,

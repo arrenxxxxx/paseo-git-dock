@@ -24,6 +24,7 @@ export const diffColors = defineSettings({
   version: 1,
   schema: z.object({
     layout: z.enum(["compact", "spacious"]).default("compact"),
+    sideBySide: z.boolean().optional(),
     wrapLines: z.boolean().default(true),
     mode: z.enum(colorModes).default("followTheme"),
     preset: z.preprocess((name) => (name === "observatory" ? "paper" : name), preset.default("paper")),

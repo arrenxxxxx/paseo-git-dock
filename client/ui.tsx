@@ -3,6 +3,7 @@ import type { useDockTheme } from "./theme";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import {
   type GestureResponderEvent,
+  type TextStyle,
   Text,
   Pressable,
   View,
@@ -15,6 +16,8 @@ import { ScrollView, Icon } from "@getpaseo/plugin/client/ui";
 export const Theme = createContext<ReturnType<typeof useDockTheme>>(null!);
 export const useColors = () => useContext(Theme).colors;
 export const fill = { flex: 1, minHeight: 0, minWidth: 0 };
+export const pathWrap: TextStyle = Platform.OS === "web" ? ({ overflowWrap: "anywhere" } as TextStyle) : {};
+
 export const sans =
   Platform.OS === "web" ? "system-ui, sans-serif" : Platform.OS === "ios" ? "System" : "sans-serif";
 export const mono = Platform.OS === "ios" ? "Menlo" : "monospace";

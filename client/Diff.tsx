@@ -4,7 +4,7 @@ import { Platform, View, Text, Pressable, type ViewStyle, type FlatList as Nativ
 import { useSettings } from "@getpaseo/plugin/client";
 import { FlatList, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import type { Arrows } from "./BlockActions";
-import { Bar, Strip, Badge, Btn, Divider, Label, Note, Theme, useColors, fill, mono } from "./ui";
+import { Bar, Strip, Badge, Btn, Divider, Label, Note, Theme, useColors, fill, mono, pathWrap } from "./ui";
 
 import { diffColors, ink, type Palette } from "./diff-colors";
 import { inlineChanges, splitPatch, withContext, type Line, type Pair } from "./diff-model";
@@ -295,12 +295,11 @@ export function Diff({
   const [space, ignore] = useState(false);
   const settings = useSettings(diffColors);
   const wrap = settings.status !== "ready" || settings.values.wrapLines;
-  const { colors: c, spacious } = useContext(Theme);
+  const { colors: c, spacious, fontSize } = useContext(Theme);
   const [width, setWidth] = useState(0);
-  const [views, toggle] = useState({ compact: false, spacious: true }),
-    [pos, setPos] = useState(0);
-  const layout = spacious ? "spacious" : "compact";
-  const split = !views[layout] && !narrow;
+  const [pos, setPos] = useState(0);
+  const sideBySide = settings.status === "ready" ? settings.values.sideBySide : undefined;
+  const split = !narrow && (sideBySide ?? !spacious);
   const wide = width >= (spacious ? 900 : 800) && !narrow;
   const highlight = /\.(?:[cm]?[jt]sx?|go|rs|java|kt|swift|c|cc|cpp|cs|h|py|php|json)$/i.test(path);
   const colors = c.diff;
@@ -486,8 +485,10 @@ export function Diff({
               icon={i ? "Columns2" : "Rows2"}
               iconOnly={!spacious}
               active={split === !!i}
+              disabled={settings.status !== "ready" || settings.saving}
               on={() => {
-                toggle({ ...views, [layout]: !i });
+                if (settings.status !== "ready") return;
+                void settings.save({ ...settings.values, sideBySide: !!i }, settings.revision);
                 setPos(0);
               }}
             >
@@ -512,27 +513,21 @@ export function Diff({
         }}
       >
         {!narrow && <Icon name="FileCode2" size={16} color={c.link} />}
-        <View
+        <Text
+          selectable
           style={{
-            flexShrink: 1,
+            ...pathWrap,
+            flex: 1,
             minWidth: 0,
-            maxWidth: wide ? "40%" : undefined,
-            flexDirection: narrow ? "column" : "row",
-            alignItems: narrow ? "flex-start" : "center",
-            gap: 3,
+            paddingVertical: 6,
+            fontFamily: mono,
+            fontSize: fontSize?.code ?? 12,
+            color: c.foregroundMuted,
           }}
         >
-          {path.includes("/") && (
-            <View style={{ maxWidth: narrow ? "100%" : "43%", flexShrink: 1 }}>
-              <Label code color={c.foregroundMuted}>
-                {path.slice(0, path.lastIndexOf("/") + 1)}
-              </Label>
-            </View>
-          )}
-          <View style={{ flexShrink: 1, maxWidth: "100%" }}>
-            <Label bold>{path.slice(path.lastIndexOf("/") + 1)}</Label>
-          </View>
-        </View>
+          {path.slice(0, path.lastIndexOf("/") + 1)}
+          <Text style={{ color: c.foreground, fontWeight: "600" }}>{path.slice(path.lastIndexOf("/") + 1)}</Text>
+        </Text>
         {status && (
           <Badge
             color={status === "conflict" ? c.statusDanger : status === "staged" ? c.statusSuccess : c.link}
@@ -550,7 +545,6 @@ export function Diff({
             </Label>
           </View>
         )}
-        <View style={{ flexGrow: 1 }} />
         {wide && (
           <ScrollView
             horizontal

@@ -38,7 +38,7 @@ import {
   fill,
 } from "./ui";
 import { conflicted, hasHistory, hasThreeVersions, staged, stageAction } from "./file-tree";
-import { Files, type FileAction } from "./Files";
+import { Files, FileSplit, type FileAction } from "./Files";
 import { ScanButton, useRepositories } from "./Repositories";
 import { diffTarget } from "./DiffTab";
 import { Diff } from "./Diff";
@@ -1197,36 +1197,26 @@ function Workspace({
         </View>
       )}
       {!direction && canBrowse && (
-        <View style={{ ...fill, flexDirection: "row" }}>
-          {!focus && (
-            <View
-              style={{
-                width: narrow ? "100%" : spacious ? 308 : 292,
-                backgroundColor: c.surface1,
-                borderRightWidth: 1,
-                borderColor: c.border,
-              }}
-            >
-              {fileList}
-              {mode === "changes" && (
-                <CommitBox
-                  key={serial}
-                  msg={message}
-                  write={write}
-                  amend={amend}
-                  set={setAmend}
-                  d={d}
-                  selected={selected}
-                  choose={check}
-                  manual={manual}
-                  toggle={() => toggle(!manual)}
-                  busy={!!busy}
-                />
-              )}
-            </View>
-          )}
-          {(!narrow || file) && preview}
-        </View>
+        focus ? preview : (
+          <FileSplit narrow={narrow} preview={!narrow && preview}>
+            {fileList}
+            {mode === "changes" && (
+              <CommitBox
+                key={serial}
+                msg={message}
+                write={write}
+                amend={amend}
+                set={setAmend}
+                d={d}
+                selected={selected}
+                choose={check}
+                manual={manual}
+                toggle={() => toggle(!manual)}
+                busy={!!busy}
+              />
+            )}
+          </FileSplit>
+        )
       )}
     </View>
   );
@@ -1243,6 +1233,9 @@ function Workspace({
             narrow={narrow}
           />
           <Tracking key={r.tracking} value={r.tracking} narrow={narrow} />
+          <Btn icon="FolderTree" iconOnly={narrow} on={() => show({ kind: "worktrees" })}>
+            {t("worktrees")}
+          </Btn>
         </View>,
         <>
           <Btn

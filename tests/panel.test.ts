@@ -72,6 +72,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
             { name: "origin/release/v2", ref: "refs/remotes/origin/release/v2", hash: main, upstream: "" },
             { name: "v1", ref: "refs/tags/v1", hash: main, upstream: "" },
           ],
+          trees: [{ branch: "topic", path: "/workspace/alpha", repo: "alpha", hash: topic }],
           stashes: [],
         };
       case "dock.changed":
@@ -221,6 +222,7 @@ for (const compact of [false, true])
       if (!compact) {
         assert.match(label(ui.root), /\+1−1/);
         await click("统一视图");
+        assert.equal(saved.get("diff-colors").values.sideBySide, false);
         assert.match(label(ui.root), /\+1−1/);
         await click("并排视图");
       }
@@ -299,6 +301,21 @@ for (const compact of [false, true])
       assert(label(ui.root).includes("core/src/main/java/example"));
       const icons = ui.root.findAllByType("Icon").map((i: any) => i.props.name);
       for (const name of ["FolderOpen", "Coffee", "Minus", "Plus"]) assert(icons.includes(name), name);
+      const handles = () => ui.root.findAllByType("View").filter(
+        (v: any) => v.props.accessibilityRole === "adjustable" && v.props.onResponderMove,
+      );
+      assert.equal(handles().length, compact ? 0 : 1);
+      if (!compact) {
+        const handle = () => handles()[0];
+        await act(async () => handle().parent.props.onLayout({ nativeEvent: { layout: { width: 960 } } }));
+        const initial = handle().props.accessibilityValue.now;
+        await act(async () => handle().props.onResponderGrant({ nativeEvent: { pageX: 300 } }));
+        for (const [pageX, expected] of [[400, initial + 100], [950, 590], [10, 260], [300, initial]]) {
+          await act(async () => handle().props.onResponderMove({ nativeEvent: { pageX } }));
+          assert.equal(handle().props.accessibilityValue.now, expected);
+        }
+        await act(async () => handle().props.onResponderRelease());
+      }
       const sides = ui.root.findAllByType("Pressable").filter((el: any) => label(el) === "partial.ts");
       assert.equal(sides.length, 2);
       for (const i of [0, 1]) {
@@ -371,6 +388,8 @@ for (const compact of [false, true])
       assert.equal(checkbox("暂存 src/partial.ts").props.accessibilityState.checked, false);
       if (!compact) {
         assert(label(ui.root).includes("比较三个版本"));
+        assert(surface(defaults.light.connector));
+        await click("统一视图");
         assert(!surface(defaults.light.connector));
         await click("并排视图");
         assert(surface(defaults.light.connector));
@@ -664,6 +683,18 @@ for (const compact of [false, true])
       await act(async () => checkbox("src/index.ts").props.onPress());
       assert.equal(checkbox("src/index.ts").props.accessibilityState.checked, true);
       assert.equal(calls.filter(([m]) => m === "dock.run").length, count);
+      await click("工作树");
+      assert.match(label(ui.root.findByType("Modal")), /管理工作树/);
+      await dismiss();
+      if (!compact) {
+        await click("日志");
+        assert.match(label(await rightClick("feature/login")), /检出/);
+        await dismiss();
+        assert.match(label(await rightClick("topic")), /workspace\/alpha/);
+        await click("工作树 → topic");
+        assert.match(label(ui.root), /alpha/);
+        assert.equal(calls.filter(([m]) => m === "dock.run").length, count);
+      }
     } finally {
       await act(async () => ui?.unmount());
       client.clear();
@@ -756,7 +787,7 @@ test("block arrows in independent tabs respect the writable side and allow immed
 
 for (const large of [false, true])
   test("chat: preview and cache, large=" + large, async () => {
-    const { panels, calls, targets } = fixture(
+    const { panels, calls, targets, saved } = fixture(
       large
         ? "new file mode 100644\n--- /dev/null\n+++ b/src/a.ts\n@@ -0,0 +1 @@\n+after\n"
         : "@@ -1 +1 @@\n-before\n+after\n@@ -8 +8 @@\n-old\n+second\n",
@@ -832,6 +863,7 @@ for (const large of [false, true])
       assert.match(visible(ui.toJSON()), /second/);
     }
     await press("并排视图");
+    assert.equal(saved.get("diff-colors").values.sideBySide, true);
     await press("自动换行");
     await press("在 Git Dock 中打开");
     assert.deepEqual(targets[0], {

@@ -61,7 +61,7 @@ function Preview({
   const { t } = useLabels();
   const { colors: c, spacious } = useContext(Theme);
   const prefs = useSettings(diffColors);
-  const [mode, setMode] = useState<boolean>();
+  const mode = prefs.status === "ready" ? prefs.values.sideBySide : undefined;
   const [wrapped, setWrap] = useState<boolean>();
   const wrap = wrapped ?? (prefs.status !== "ready" || prefs.values.wrapLines);
   const split = mode ?? (!narrow && !spacious);
@@ -149,8 +149,10 @@ function Preview({
               accessibilityRole="button"
               accessibilityLabel={t(key)}
               accessibilityState={{ selected: split === !!i }}
+              disabled={prefs.status !== "ready" || prefs.saving}
               onPress={() => {
-                setMode(!!i);
+                if (prefs.status !== "ready") return;
+                void prefs.save({ ...prefs.values, sideBySide: !!i }, prefs.revision);
                 measure(0);
               }}
               style={{

@@ -1,4 +1,4 @@
-import { Menu, MenuButton } from "./Menu";
+import { type Anchor, Menu, MenuButton } from "./Menu";
 import { useLabels } from "./i18n";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -161,10 +161,20 @@ export function BranchList({
             );
           }
           const x = row.branch;
+          const openBranch = (anchor: Anchor) => show({ kind: "branch", branch: x, anchor });
           const checkedOut = x.ref === "refs/heads/" + repo.current;
           const active = target === "log" ? x.ref === dock.logTip?.ref : checkedOut;
           return (
             <View
+              {...(side || target === "branch"
+                ? {
+                    onContextMenu(e: React.MouseEvent) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      openBranch({ x: e.clientX, y: e.clientY });
+                    },
+                  }
+                : {})}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
@@ -211,7 +221,7 @@ export function BranchList({
                   iconOnly
                   icon="Ellipsis"
                   label={t("more") + " · " + x.name}
-                  on={(anchor) => show({ kind: "branch", branch: x, anchor })}
+                  on={openBranch}
                 >
                   {t("more")}
                 </MenuButton>
@@ -352,6 +362,7 @@ export function BranchDialog({
     current = local && b.name === r.current;
   const ref = b.ref,
     here = { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
+  const tree = local ? refs?.trees?.find((x) => x.branch === b.name) : undefined;
   const upstream = refs?.remotes?.find((x) => b.name.startsWith(x.name + "/"));
   return (
     <Menu
@@ -362,7 +373,16 @@ export function BranchDialog({
       close={close}
       back={() => show({ kind: "refs", target: "branch", anchor: p.anchor })}
     >
-      {!current && (
+      {!current && tree && (
+        <MenuRow
+          title={t("worktrees") + " → " + b.name}
+          icon="FolderTree"
+          detail={tree.path}
+          disabled={!tree.repo}
+          on={() => tree.repo && dock.openTree(tree.repo)}
+        />
+      )}
+      {!current && !tree && (
         <MenuRow
           title={isTag ? t("checkOutTagDetachedHead") : t("checkOut")}
           icon="Check"
@@ -370,7 +390,7 @@ export function BranchDialog({
           on={() => run(t("checkOut"), { kind: "checkout", ref })}
         />
       )}
-      {local && !current && b.upstream && (
+      {local && !current && !tree && b.upstream && (
         <MenuRow
           icon="Download"
           title={t("checkoutUpdate") + "…"}
@@ -459,7 +479,7 @@ export function BranchDialog({
               )
             }
           />
-          {local && (
+          {local && !tree && (
             <MenuRow
               title={t("checkOutAndRebaseOnto") + "…"}
               on={() =>
