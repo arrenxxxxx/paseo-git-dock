@@ -369,8 +369,11 @@ function Workspace({
     [fork, setFork] = useState(false);
   const [direction, direct] = useState<"left" | "right">(),
     [logChoice, setTip] = useState<Choice | null>(),
-    [commit, select] = useState<string>(),
-    [pin, setPin] = useState<string>(),
+    [{ commit, pin, worktree }, setLogSelection] = useState<{
+      commit?: string;
+      pin?: string;
+      worktree?: boolean;
+    }>({}),
     [limit, more] = useState(150);
   const [filters, filter] = useState<api.Filters>({}),
     [draft, edit] = useState<api.Filters>(),
@@ -417,9 +420,19 @@ function Workspace({
     branches.find((x) => x.hash !== a?.hash);
   const b = local ? undefined : (right ?? other);
   const selectedStash = refs.data?.stashes.find((x) => x.hash === stash) ?? refs.data?.stashes[0];
+  function select(commit?: string, pin?: string, worktree = false) {
+    setLogSelection({ commit, pin, worktree });
+    setPath("");
+    setIndex(false);
+  }
+  const base = pin !== commit ? pin : undefined;
   const range: Range | undefined =
     mode === "log" && commit
-      ? { mode: "commit", hash: commit }
+      ? worktree
+        ? { mode: "local", hash: commit }
+        : base
+          ? { mode: "compare", left: base, right: commit, fork: false }
+          : { mode: "commit", hash: commit }
       : mode === "compare" && a
         ? local
           ? { mode: "local", hash: a.hash }
@@ -545,7 +558,6 @@ function Workspace({
       ) {
         select(undefined);
         setTip(undefined);
-        setPin(undefined);
         setLeft(undefined);
         setRight(undefined);
         setPath("");
@@ -747,7 +759,7 @@ function Workspace({
   }
   const fileList = (
     <Files
-      key={mode}
+      key={mode + (range?.mode ?? "")}
       files={entries}
       choose={choose}
       selected={path}
@@ -921,7 +933,7 @@ function Workspace({
     <View style={fill}>
       <Strip>
         {wide && (
-          <Btn icon="PanelLeft" active={sidebar} on={() => side(!sidebar)}>
+          <Btn iconOnly quiet icon="PanelLeft" active={sidebar} on={() => side(!sidebar)}>
             {t("branch")}
           </Btn>
         )}
@@ -932,8 +944,10 @@ function Workspace({
           {t("filters")}
           {filters.path ? " · " + filters.path : ""}
         </Btn>
-        <Btn on={() => history()}>{t("all")}</Btn>
         <Btn
+          quiet
+          iconOnly
+          icon="Terminal"
           on={() =>
             show({
               kind: "command",
@@ -947,31 +961,15 @@ function Workspace({
         >
           {t("showCommand")}
         </Btn>
-        {commit && (
+        {commit && !base && !worktree && (
           <>
-            <Divider />
-            <MenuButton icon="Ellipsis" on={(anchor) => show({ kind: "commit", hash: commit, anchor })}>
-              {t("commitActions")} ▾
-            </MenuButton>
-            <Btn
-              active={pin === commit}
-              on={() => {
-                if (pin && pin !== commit) {
-                  compare({ name: short(pin), hash: pin }, { name: short(commit), hash: commit });
-                  setPin(undefined);
-                } else setPin(pin ? undefined : commit);
-              }}
-            >
-              {pin && pin !== commit
-                ? t("with") + " " + short(pin) + " " + t("compare")
-                : pin
-                  ? t("deselect")
-                  : t("setComparisonBase")}
+            <View style={{ flex: 1 }} />
+            <Btn quiet active={!!pin} on={() => select(commit, pin ? undefined : commit)}>
+              {pin ? short(pin) + " · " + t("deselect") : t("setComparisonBase")}
             </Btn>
-            <Btn on={() => plan("Cherry-pick", { kind: "pick", hash: commit }, commit + " → " + r.current)}>
-              Cherry-pick
+            <Btn icon="GitCompare" on={() => select(commit, undefined, true)}>
+              {t("compareWithLocalWorktree")}
             </Btn>
-            <Btn on={() => plan("Revert", { kind: "revert", hash: commit }, commit)}>Revert</Btn>
           </>
         )}
       </Strip>
@@ -980,10 +978,12 @@ function Workspace({
         <Log
           raw={log.data ?? ""}
           hash={commit}
-          select={(id) => {
-            select(id);
-            setPath("");
-            setIndex(false);
+          base={pin}
+          select={(id, multi) => {
+            if (multi && id === commit) select(pin);
+            else if (multi && id === pin) select(commit);
+            else if (commit && id !== commit && (multi || pin === commit)) select(id, pin ?? commit);
+            else select(id);
           }}
           menu={(hash, anchor) => show({ kind: "commit", hash, anchor })}
           limit={limit}
@@ -992,7 +992,15 @@ function Workspace({
       </View>
     </View>
   );
-  const commitTitle = commit && (
+  const commitTitle = commit && (base || worktree ? (
+    <>
+      <Label grow code color={c.link}>
+        {base ? short(base) + " → " + short(commit) : short(commit) + " → " + t("localWorktree")}
+      </Label>
+      {base && <Btn on={() => select(base, commit)}>⇄</Btn>}
+      <Btn on={() => select(commit)}>{t("deselect")}</Btn>
+    </>
+  ) : (
     <>
       <Label code color={c.link}>
         {short(commit)}
@@ -1000,11 +1008,11 @@ function Workspace({
       <Label grow>
         {selectedLine && selectedLine[5] + " · " + selectedLine[3] + " · " + selectedLine[2]}
       </Label>
-      <MenuButton on={(anchor) => show({ kind: "commit", hash: commit, anchor })}>
-        {t("details")} ▾
+      <MenuButton quiet icon="Ellipsis" iconOnly={narrow} on={(anchor) => show({ kind: "commit", hash: commit, anchor })}>
+        {t("commitActions")}
       </MenuButton>
     </>
-  );
+  ));
   const shortcuts = useActionScope("dock", { active: !popup && !confirm && !draft && !busy });
   const openBranches = () =>
     openAt(branchButton.current, (anchor) => show({ kind: "refs", target: "branch", anchor }));
@@ -1075,7 +1083,6 @@ function Workspace({
                   filter(Object.fromEntries(Object.entries(draft).filter(([, v]) => !!v)));
                   edit(undefined);
                   select(undefined);
-                  setPath("");
                   more(150);
                 }}
               >
@@ -1138,7 +1145,18 @@ function Workspace({
       case "stash":
         return <StashForm d={d} paths={p.paths} />;
       case "commit":
-        return <CommitMenu d={d} hash={p.hash} anchor={p.anchor} />;
+        return (
+          <CommitMenu
+            d={d}
+            hash={p.hash}
+            anchor={p.anchor}
+            selected={mode === "log" ? commit : undefined}
+            selectLog={mode === "log" ? (pin, local) => {
+              show(undefined);
+              select(p.hash, pin, local);
+            } : undefined}
+          />
+        );
       case "rewrite":
         return <Rewrite d={d} hash={p.hash} />;
       case "patch":
@@ -1417,7 +1435,7 @@ function Workspace({
                 direct(undefined);
               }}
             >
-              {t("localWorktree")}
+              {t("compareWorktree")}
             </Tab>
           </Strip>
           {range?.mode === "compare" && (
@@ -1461,11 +1479,7 @@ function Workspace({
         <LogSplit
           log={!focus && logView}
           title={commitTitle}
-          close={() => {
-            select(undefined);
-            setPath("");
-            setIndex(false);
-          }}
+          close={() => select(undefined)}
         >
           {browser}
         </LogSplit>

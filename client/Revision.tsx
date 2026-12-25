@@ -17,133 +17,217 @@ export function useInspect(d: DockActions, query: Inspection, enabled = true) {
     retry: false,
   });
 }
-export function CommitMenu({ d, hash, anchor }: { d: DockActions; hash: string; anchor: Anchor }) {
-  const { t } = useLabels();
-
-  const { repo: r, run, plan, show } = d;
+export function CommitMenu({
+  d,
+  hash,
+  anchor,
+  selected,
+  selectLog,
+}: {
+  d: DockActions;
+  hash: string;
+  anchor: Anchor;
+  selected?: string;
+  selectLog?: (pin?: string, local?: boolean) => void;
+}) {
+  const { t, feedback } = useLabels();
+  const { colors: c } = useContext(Theme);
+  const { repo: r, plan, show } = d;
   const details = useInspect(d, { kind: "details", hash });
+  const [page, open] = useState<"pick" | "revert" | "reset" | "more">();
   const [mode, set] = useState<Extract<Operation, { kind: "reset" }>["mode"]>("mixed"),
     [noCommit, toggle] = useState(false),
     [mainline, parent] = useState("");
+  const other = selected !== hash ? selected : undefined;
+  const title =
+    page === "pick"
+      ? "Cherry-pick"
+      : page === "revert"
+        ? "Revert"
+        : page === "reset"
+          ? t("reset")
+          : page === "more"
+            ? t("more")
+            : t("commitTitle");
+  const line = <View style={{ height: 1, backgroundColor: c.border, margin: 5 }} />;
+  const resetHint = {
+    hard: t("discardLocalTrackedEditsObstructing"),
+    soft: t("keepIndexAndWorktree"),
+    mixed: t("resetIndexKeepWorktree"),
+    keep: t("keepLocalEditsStopOn"),
+    merge: t("keepUnstagedEditsStopOn"),
+  }[mode];
   return (
     <Menu
       anchor={anchor}
-      label={t("commitTitle") + " " + short(hash)}
-      width={490}
-      height={520}
+      label={title + " " + short(hash)}
+      width={370}
+      height={440}
       close={() => show()}
+      back={
+        page
+          ? () => {
+              toggle(false);
+              parent("");
+              open(page === "reset" ? "more" : undefined);
+            }
+          : undefined
+      }
     >
-      <Label wrap>{details.data ?? details.error?.message}</Label>
-      <Bar wrap>
-        <Btn on={() => void copyText(hash)}>{t("copyHash")}</Btn>
-        <Btn on={() => void copyText(details.data ?? "")}>{t("copyMessage")}</Btn>
-        <Btn on={() => show({ kind: "tree", hash })}>{t("browseRevision")}</Btn>
-      </Bar>
-      <MenuRow
-        title={t("checkOutRevision") + "…"}
-        icon="GitBranch"
-        on={() => plan(t("checkOutRevision"), { kind: "detach", hash }, t("detachHead") + " " + hash)}
-      />
-      <MenuRow
-        title={t("newBranchOrTag") + "…"}
-        icon="Plus"
-        on={() => show({ kind: "new", from: at(hash) })}
-      />
-      <MenuRow
-        title={t("compareWithLocalWorktree")}
-        icon="GitCompare"
-        on={() => d.compare(at(hash), undefined, true)}
-      />
-      <MenuRow
-        title={t("createPatch") + "…"}
-        on={() => show({ kind: "export", range: { mode: "commit", hash } })}
-      />
-      <MenuRow title={t("pushUpToCommit") + "…"} on={() => show({ kind: "push", hash })} />
-      <Bar wrap>
-        <Check value={noCommit} set={toggle}>
-          {t("applyWithoutCommit")}
-        </Check>
-        {(["pick", "revert"] as const).map((kind) => (
+      {!page ? (
+        <>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 5, gap: 3 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Label code grow color={c.link}>
+                {short(hash)}
+              </Label>
+              <Btn quiet compact iconOnly icon="Copy" on={() => void copyText(hash)}>
+                {t("copyHash")}
+              </Btn>
+              <Btn quiet compact disabled={!details.data} on={() => void copyText(details.data ?? "")}>
+                {t("copyMessage")}
+              </Btn>
+            </View>
+            <MenuRow
+              title={
+                details.data?.split("\n")[0] ||
+                (details.error ? feedback(details.error.message) : t("loading"))
+              }
+              detail={t("details") + " ›"}
+              on={() => show({ kind: "read", title: short(hash), query: { kind: "details", hash } })}
+            />
+          </View>
+          {line}
+          {selectLog && (
+            <MenuRow
+              icon="GitCompare"
+              title={other ? t("compare") : t("setComparisonBase")}
+              detail={other ? short(other) + " → " + short(hash) : undefined}
+              on={() => selectLog(other ?? hash)}
+            />
+          )}
+          <MenuRow
+            title={t("compareWithLocalWorktree")}
+            icon="GitCompare"
+            on={() => (selectLog ? selectLog(undefined, true) : d.compare(at(hash), undefined, true))}
+          />
+          <MenuRow title={t("browseRevision")} icon="FolderTree" on={() => show({ kind: "tree", hash })} />
+          {line}
+          <MenuRow title="Cherry-pick" icon="GitCommitHorizontal" detail="›" on={() => open("pick")} />
+          <MenuRow title="Revert" icon="Undo2" detail="›" on={() => open("revert")} />
+          <MenuRow
+            title={t("createPatch") + "…"}
+            icon="FileText"
+            on={() => show({ kind: "export", range: { mode: "commit", hash } })}
+          />
+          {line}
+          <MenuRow
+            title={t("newBranchOrTag") + "…"}
+            icon="Plus"
+            on={() => show({ kind: "new", from: at(hash) })}
+          />
+          <MenuRow
+            title={t("checkOutRevision") + "…"}
+            icon="GitBranch"
+            on={() => plan(t("checkOutRevision"), { kind: "detach", hash }, t("detachHead") + " " + hash)}
+          />
+          <MenuRow title={t("more")} icon="Ellipsis" detail="›" on={() => open("more")} />
+        </>
+      ) : page === "more" ? (
+        <>
+          <MenuRow
+            title={t("pushUpToCommit") + "…"}
+            icon="ArrowUpRight"
+            on={() => show({ kind: "push", hash })}
+          />
+          {line}
+          {!!r.index &&
+            (["fixup", "squash"] as const).map((kind) => (
+              <MenuRow
+                key={kind}
+                title={kind === "fixup" ? "Fixup" : "Squash"}
+                icon="GitMerge"
+                on={() =>
+                  plan(
+                    kind === "fixup" ? "Fixup" : "Squash",
+                    { kind: "fixup", hash, index: r.index, squash: kind === "squash" },
+                    t("commitStagedChangesTargeting") +
+                      " " +
+                      short(hash) +
+                      " " +
+                      t("combineLaterDuringRebase"),
+                  )
+                }
+              />
+            ))}
+          <MenuRow
+            title={t("interactiveRebase") + "…"}
+            icon="List"
+            on={() => show({ kind: "rewrite", hash })}
+          />
+          {hash === r.head && (
+            <MenuRow
+              title={t("undoLastCommit") + "…"}
+              icon="Undo2"
+              on={() => plan(t("undoLastCommit"), { kind: "undo" }, t("returnToFirstParentAnd"))}
+            />
+          )}
+          <MenuRow
+            title={t("resetCurrentBranchHere")}
+            icon="RotateCcw"
+            danger
+            detail="›"
+            on={() => open("reset")}
+          />
+        </>
+      ) : page === "reset" ? (
+        <View style={{ padding: 8, gap: 10 }}>
+          <Label code>
+            {r.current} → {short(hash)}
+          </Label>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4 }}>
+            {(["soft", "mixed", "hard", "keep", "merge"] as const).map((x) => (
+              <Btn key={x} active={x === mode} on={() => set(x)}>
+                {x}
+              </Btn>
+            ))}
+          </View>
+          <Label wrap color={mode === "hard" ? c.statusDanger : c.foregroundMuted}>
+            {resetHint}
+          </Label>
           <Btn
-            key={kind}
+            danger={mode === "hard"}
+            primary
+            on={() =>
+              plan(t("reset"), { kind: "reset", hash, mode }, r.current + " → " + hash + "\n" + resetHint)
+            }
+          >
+            {t("resetCurrentBranchHere") + "…"}
+          </Btn>
+        </View>
+      ) : (
+        <View style={{ padding: 8, gap: 10 }}>
+          <Label code>
+            {short(hash)} → {r.current}
+          </Label>
+          <Check value={noCommit} set={toggle}>
+            {t("applyWithoutCommit")}
+          </Check>
+          <Field value={mainline} set={parent} hint={t("mergeCommitsRequireAParent")} />
+          <Btn
+            primary
             on={() =>
               plan(
-                kind === "pick" ? "Cherry-pick" : "Revert",
-                {
-                  kind,
-                  hash,
-                  noCommit,
-                  mainline: Number(mainline) || undefined,
-                },
+                title,
+                { kind: page, hash, noCommit, mainline: Number(mainline) || undefined },
                 hash + " → " + r.current,
               )
             }
           >
-            {kind === "pick" ? "Cherry-pick" : "Revert"}
+            {title + "…"}
           </Btn>
-        ))}
-      </Bar>
-      <Field value={mainline} set={parent} hint={t("mergeCommitsRequireAParent")} />
-      <MenuRow
-        title={t("interactiveRebase") + "…"}
-        icon="List"
-        detail={t("rewordSquashDropReorder")}
-        on={() => show({ kind: "rewrite", hash })}
-      />
-      {hash === r.head && (
-        <MenuRow
-          title={t("undoLastCommit") + "…"}
-          on={() => plan(t("undoLastCommit"), { kind: "undo" }, t("returnToFirstParentAnd"))}
-        />
+        </View>
       )}
-      {r.index && (
-        <Bar wrap>
-          {[false, true].map((squash) => (
-            <Btn
-              key={String(squash)}
-              on={() =>
-                plan(
-                  squash ? "Squash" : "Fixup",
-                  { kind: "fixup", hash, index: r.index, squash },
-                  t("commitStagedChangesTargeting") + " " + short(hash) + " " + t("combineLaterDuringRebase"),
-                )
-              }
-            >
-              {squash ? "Squash" : "Fixup"}
-              {" " + t("toThisCommit")}
-            </Btn>
-          ))}
-        </Bar>
-      )}
-      <Strip>
-        {(["soft", "mixed", "hard", "keep", "merge"] as const).map((x) => (
-          <Btn key={x} active={x === mode} on={() => set(x)}>
-            {x}
-          </Btn>
-        ))}
-      </Strip>
-      <MenuRow
-        title={t("resetCurrentBranchHere") + "…"}
-        danger={mode === "hard"}
-        detail={mode}
-        on={() =>
-          plan(
-            t("reset"),
-            { kind: "reset", hash, mode },
-            r.current +
-              " → " +
-              hash +
-              "\n" +
-              {
-                hard: t("discardLocalTrackedEditsObstructing"),
-                soft: t("keepIndexAndWorktree"),
-                mixed: t("resetIndexKeepWorktree"),
-                keep: t("keepLocalEditsStopOn"),
-                merge: t("keepUnstagedEditsStopOn"),
-              }[mode],
-          )
-        }
-      />
     </Menu>
   );
 }

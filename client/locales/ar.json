@@ -207,6 +207,7 @@
   "thisSession": "الجلسة الحالية",
   "noGitActionsYet": "لا عمليات Git بعد",
   "localWorktree": "شجرة العمل المحلية",
+  "compareWorktree": "مقارنة بشجرة العمل المحلية",
   "compareTips": "مقارنة الطرفين",
   "fromMergeBase": "من السلف المشترك",
   "changedFiles": "الملفات المعدلة",

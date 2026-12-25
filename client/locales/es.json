@@ -207,6 +207,7 @@
   "thisSession": "Esta sesión",
   "noGitActionsYet": "Sin operaciones Git",
   "localWorktree": "Árbol local",
+  "compareWorktree": "Comparar con árbol local",
   "compareTips": "Comparar puntas",
   "fromMergeBase": "Desde ancestro común",
   "changedFiles": "Archivos cambiados",

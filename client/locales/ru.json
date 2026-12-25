@@ -207,6 +207,7 @@
   "thisSession": "Текущий сеанс",
   "noGitActionsYet": "Действий Git пока нет",
   "localWorktree": "Рабочее дерево",
+  "compareWorktree": "Сравнить с рабочим деревом",
   "compareTips": "Сравнить вершины",
   "fromMergeBase": "От общего предка",
   "changedFiles": "Изменённые файлы",

@@ -77,6 +77,7 @@ function Graph({
 export function Log({
   raw,
   hash,
+  base,
   select,
   menu,
   more,
@@ -84,7 +85,8 @@ export function Log({
 }: {
   raw: string;
   hash?: string;
-  select: (id: string) => void;
+  base?: string;
+  select: (id: string, multi: boolean) => void;
   menu?: (id: string, anchor: Anchor) => void;
   more?: () => void;
   limit: number;
@@ -106,6 +108,7 @@ export function Log({
         ListEmptyComponent={<Note>{t("noMatchingCommits")}</Note>}
         renderItem={({ item }) => {
           const { id, date, author, refs, subject } = item;
+          const selected = id === hash || id === base;
           const shortId = (
             <Label code color={c.violet}>
               {id.slice(0, 8)}
@@ -117,14 +120,18 @@ export function Log({
                 ? {
                     onContextMenu: (e: React.MouseEvent) => {
                       e.preventDefault();
+                      e.stopPropagation();
                       menu(id, { x: e.clientX, y: e.clientY });
                     },
                     onLongPress: (e) => menu(id, { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }),
                   }
                 : {})}
-              accessibilityState={{ selected: id === hash }}
+              accessibilityState={{ selected }}
               accessibilityRole="button"
-              onPress={() => select(id)}
+              onPress={(event) => {
+                const keys = event?.nativeEvent as { ctrlKey?: boolean; metaKey?: boolean };
+                select(id, !!(keys?.ctrlKey || keys?.metaKey));
+              }}
               style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
                 flexDirection: "row",
                 gap: 8,
@@ -133,7 +140,7 @@ export function Log({
                 height: rowHeight,
                 marginHorizontal: 6,
                 borderRadius: 8,
-                backgroundColor: id === hash ? c.selected : pressed || hovered ? c.surface2 : undefined,
+                backgroundColor: selected ? c.selected : pressed || hovered ? c.surface2 : undefined,
               })}
             >
               <Graph row={item} columns={columns} rowHeight={rowHeight} span={compact ? width * 0.18 : 160} />
@@ -146,7 +153,7 @@ export function Log({
                 }}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8, ...(!compact && fill) }}>
-                  <Label grow bold={id === hash}>
+                  <Label grow bold={selected}>
                     {subject}
                   </Label>
                   {compact && shortId}

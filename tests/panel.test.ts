@@ -86,7 +86,8 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
       case "dock.run":
         return "ok";
       case "dock.log":
-        return "\x1f" + topic + "\x1f2026-01-02 12:34:09\x1fTester\x1ftopic\x1fTest commit";
+        return "\x1f" + topic + "\x1f2026-01-02 12:34:09\x1fTester\x1ftopic\x1fTest commit\n" +
+          "\x1f" + main + "\x1f2026-01-01 12:34:09\x1fTester\x1fmain\x1fEarlier commit";
       default:
         throw Error(contract.name);
     }
@@ -679,9 +680,52 @@ for (const compact of [false, true])
       assert(!label(ui.root).includes("提交操作"));
       await click("Test commit");
       assert.equal(size(), before + 100);
+      const row = (subject: string) => ui.root.findAllByType("Pressable").find(
+        (x: any) => label(x).includes(subject) && x.props.accessibilityRole === "button",
+      );
+      const latestRange = (method: string) => calls.filter(([m]) => m === method).at(-1)?.[1].range;
+      const tree = () => ui.root.findAllByType("Pressable").some(
+        (x: any) => label(x).includes("src") && x.props.accessibilityState?.expanded,
+      );
+      await act(async () => row("Earlier commit").props.onPress({
+        nativeEvent: compact ? { metaKey: true } : { ctrlKey: true },
+      }));
+      await tick();
+      assert(row("Test commit").props.accessibilityState.selected);
+      assert(row("Earlier commit").props.accessibilityState.selected);
+      assert(tree());
+      assert.deepEqual(latestRange("dock.changed"), { mode: "compare", left: topic, right: main, fork: false });
+      await click("⇄");
+      await click("index.ts");
+      assert.deepEqual(latestRange("dock.patch"), { mode: "compare", left: main, right: topic, fork: false });
+      if (compact) await click("返回");
+      await click("Test commit");
+      await click("与本地工作树比较");
+      assert(tree());
+      assert.deepEqual(latestRange("dock.changed"), { mode: "local", hash: topic });
+      await click("index.ts");
+      assert.deepEqual(latestRange("dock.patch"), { mode: "local", hash: topic });
+      if (compact) await click("返回");
+      await click("Test commit");
+      await click("选为比较起点");
+      await click("Earlier commit");
+      assert.match(label(ui.root), /22222222 → 11111111/);
+      await click("Test commit");
       await click("提交操作");
       menuAtButton("提交 · 22222222");
+      assert.doesNotMatch(menuText(), /仅应用更改|mixed|hard|交互式变基/);
+      await click("Cherry-pick");
+      assert.match(menuText(), /仅应用更改/);
+      await click("返回");
+      await click("更多");
+      await click("将当前分支重置到此处");
+      assert.match(menuText(), /softmixedhard/);
       await dismiss();
+      await rightClick("Earlier commit", 0, "Pressable");
+      assert.match(menuText(), /22222222 → 11111111/);
+      await click("比较");
+      assert.deepEqual(latestRange("dock.changed"), { mode: "compare", left: topic, right: main, fork: false });
+      await click("Test commit");
       await click("index.ts");
       assert(calls.some(([method, q]) => method === "dock.patch" && q.range?.mode === "commit"));
       await click("变更");

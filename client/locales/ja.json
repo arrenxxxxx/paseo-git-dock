@@ -207,6 +207,7 @@
   "thisSession": "今回のセッション",
   "noGitActionsYet": "Git 操作なし",
   "localWorktree": "作業ツリー",
+  "compareWorktree": "作業ツリーと比較",
   "compareTips": "先端を比較",
   "fromMergeBase": "共通祖先から比較",
   "changedFiles": "変更ファイル",
