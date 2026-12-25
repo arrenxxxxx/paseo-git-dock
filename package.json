@@ -2,10 +2,22 @@
   "name": "paseo-git-dock",
   "description": "Compare commits, branches and local changes in Paseo. Review diffs in chat, group files by module and stage lines across Git repositories.",
   "keywords": [
-    "paseo", "paseo-plugin", "git", "git-client", "git-gui", "git-diff",
-    "diff", "diff-viewer", "git-history", "commit-comparison", "file-tree", "staging", "worktree", "merge-conflicts"
+    "paseo",
+    "paseo-plugin",
+    "git",
+    "git-client",
+    "git-gui",
+    "git-diff",
+    "diff",
+    "diff-viewer",
+    "git-history",
+    "commit-comparison",
+    "file-tree",
+    "staging",
+    "worktree",
+    "merge-conflicts"
   ],
-  "version": "0.3.3",
+  "version": "0.4.0",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",
