@@ -648,6 +648,13 @@ for (const compact of [false, true])
       assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, main);
       await click("main ▾");
       menuAtButton("日志范围");
+      const logTools = ui.root.findByProps({ accessibilityRole: "menu" }).findAllByType("Pressable");
+      for (const title of ["按前缀", "收藏", "最近"]) {
+        const tool = logTools.find((button: any) => button.props.accessibilityLabel === title);
+        assert(tool && !label(tool));
+      }
+      await click("最近");
+      assert(!menuText().includes("远程分支"));
       await click("所有分支");
       assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, undefined);
       if (!compact) {
@@ -656,7 +663,15 @@ for (const compact of [false, true])
         const branch = (name: string) => ui.root.findAllByType("Pressable").find(
           (v: any) => v.props.accessibilityRole === "menuitem" && label(v) === name,
         );
-        await act(async () => branch("origin/feature/login").props.onPress());
+        const remote = () => branch("origin/feature/login");
+        const more = () => ui.root.findAllByProps({ accessibilityLabel: "更多 · origin/feature/login" });
+        assert.equal(more().length, 0);
+        await act(async () => remote().parent.props.onPointerEnter());
+        assert(more().length);
+        await act(async () => remote().parent.props.onPointerLeave());
+        assert.equal(more().length, 0);
+        assert.deepEqual(remote().findAllByType("Text").map(label), ["origin/feature/", "login"]);
+        await act(async () => remote().props.onPress());
         await tick();
         assert(branch("origin/feature/login").props.accessibilityState.selected);
         assert(!branch("topic").props.accessibilityState.selected);

@@ -17,6 +17,82 @@ type RefRow = { key: string; label: string; depth: number } & (
   { branch: Branch } | { count: number; open: boolean }
 );
 
+function LogBranchRow({
+  branch, label, inset, active, checkedOut, pick, open,
+}: {
+  branch: Branch;
+  label: string;
+  inset: number;
+  active: boolean;
+  checkedOut: boolean;
+  pick: () => void;
+  open: (anchor: Anchor) => void;
+}) {
+  const c = useColors();
+  const { t } = useLabels();
+  const [hover, setHover] = useState(false);
+  const split = label.lastIndexOf("/") + 1;
+  return (
+    <View
+      onPointerEnter={() => setHover(true)}
+      onPointerLeave={() => setHover(false)}
+      {...{
+        onContextMenu(e: React.MouseEvent) {
+          e.preventDefault();
+          e.stopPropagation();
+          open({ x: e.clientX, y: e.clientY });
+        },
+      }}
+      style={{
+        marginHorizontal: 5,
+        marginVertical: 1,
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: 6,
+        paddingEnd: 3,
+        backgroundColor: active ? c.selected : hover ? c.surface2 : undefined,
+      }}
+    >
+      <Pressable
+        accessibilityRole="menuitem"
+        accessibilityLabel={branch.name}
+        accessibilityState={{ selected: active }}
+        onPress={pick}
+        onLongPress={(e) => open({ x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
+        style={{
+          ...fill,
+          flexDirection: "row",
+          alignItems: "center",
+          minHeight: 31,
+          paddingStart: inset + 5,
+          paddingEnd: 4,
+          borderStartWidth: 2,
+          borderColor: active ? c.link : "transparent",
+        }}
+      >
+        <View style={{ width: 19 }}>
+          {checkedOut && <Icon name="Check" size={14} color={c.link} />}
+        </View>
+        {!!split && (
+          <View style={{ flexShrink: 1, minWidth: 0 }}>
+            <Label color={active ? c.link : c.foregroundMuted}>{label.slice(0, split)}</Label>
+          </View>
+        )}
+        <View style={{ maxWidth: "90%" }}>
+          <Label bold={active || checkedOut} color={active ? c.link : c.foreground}>
+            {label.slice(split)}
+          </Label>
+        </View>
+      </Pressable>
+      {(hover || active || Platform.OS !== "web") && (
+        <MenuButton quiet iconOnly icon="Ellipsis" label={t("more") + " · " + branch.name} on={open}>
+          {t("more")}
+        </MenuButton>
+      )}
+    </View>
+  );
+}
+
 export function BranchList({
   dock,
   target,
@@ -37,6 +113,8 @@ export function BranchList({
     [recent, setRecent] = useState(false),
     [stars, setStars] = useState(false);
   const c = useColors();
+  const logScope = target === "log";
+  const toolStyle = (active: boolean) => logScope ? { compact: true, iconOnly: true, quiet: !active } : {};
   const query = search.trim().toLowerCase();
   const matches = (refs?.branches ?? []).filter(
     (b) => (!stars || dock.favorites.includes(b.ref)) && (b.ref + " " + b.hash).toLowerCase().includes(query),
@@ -93,24 +171,24 @@ export function BranchList({
         autoFocus={!!close && Platform.OS === "web"}
         onEscape={close}
       />
-      <Bar wrap>
+      <Bar wrap={!logScope}>
         {target === "branch" && current && (
           <Btn icon="Plus" on={() => show({ kind: "new", from: current })}>
             {t("newBranch")}
           </Btn>
         )}
-        {target === "log" && (
-          <Btn active={!dock.logTip} on={() => dock.history()}>
+        {logScope && (
+          <Btn wide compact quiet active={!dock.logTip} on={() => dock.history()}>
             {t("allBranches")}
           </Btn>
         )}
-        <Btn icon="FolderTree" on={() => toggle(!group)} active={group}>
+        <Btn {...toolStyle(group)} icon="FolderTree" active={group} on={() => toggle(!group)}>
           {t("byPrefix")}
         </Btn>
-        <Btn icon="Star" active={stars} on={() => setStars(!stars)}>
+        <Btn {...toolStyle(stars)} icon="Star" active={stars} on={() => setStars(!stars)}>
           {t("favorite")}
         </Btn>
-        <Btn active={recent} on={() => setRecent(!recent)}>
+        <Btn {...toolStyle(recent)} icon={logScope ? "History" : undefined} active={recent} on={() => setRecent(!recent)}>
           {t("recent")}
         </Btn>
         {target === "branch" && (
@@ -145,15 +223,16 @@ export function BranchList({
                   gap: 8,
                   paddingStart: 10 + inset,
                   paddingEnd: 14,
-                  minHeight: root ? 36 : 32,
-                  backgroundColor: pressed || hovered ? c.selected : root ? c.surface2 : undefined,
+                  minHeight: side ? 31 : root ? 36 : 32,
+                  backgroundColor: pressed || hovered ? c.selected : root && !side ? c.surface2 : undefined,
+                  ...(side && root && { borderTopWidth: 1, borderColor: c.border }),
                 })}
               >
                 <Icon name={row.open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
                 {!root && (
                   <Icon name={row.open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
                 )}
-                <Label grow bold={root}>
+                <Label grow bold={root} color={side && root ? c.foregroundMuted : undefined}>
                   {row.label}
                 </Label>
                 <Label color={c.foregroundMuted}>{row.count}</Label>
@@ -161,12 +240,23 @@ export function BranchList({
             );
           }
           const x = row.branch;
-          const openBranch = (anchor: Anchor) => show({ kind: "branch", branch: x, anchor });
+          const openBranch = (anchor: Anchor) => show({ kind: "branch", branch: x, anchor, sidebar: side });
           const checkedOut = x.ref === "refs/heads/" + repo.current;
           const active = target === "log" ? x.ref === dock.logTip?.ref : checkedOut;
+          if (side) return (
+            <LogBranchRow
+              branch={x}
+              label={row.label}
+              inset={inset - 14}
+              active={active}
+              checkedOut={checkedOut}
+              pick={() => pick(target, x)}
+              open={openBranch}
+            />
+          );
           return (
             <View
-              {...(side || target === "branch"
+              {...(target === "branch"
                 ? {
                     onContextMenu(e: React.MouseEvent) {
                       e.preventDefault();
@@ -182,50 +272,25 @@ export function BranchList({
                 paddingEnd: 7,
                 gap: 5,
                 minHeight: 35,
-                backgroundColor: side && active ? c.selected : undefined,
               }}
             >
-              {side && active && (
-                <View
-                  style={{
-                    position: "absolute",
-                    start: 0,
-                    width: 3,
-                    top: 2,
-                    bottom: 2,
-                    backgroundColor: c.link,
-                  }}
-                />
-              )}
               <View style={fill}>
                 <MenuRow
                   title={row.label}
                   active={active}
                   icon={checkedOut ? "Check" : x.ref.startsWith("refs/tags/") ? "Tag" : "GitBranch"}
-                  detail={side ? undefined : x.upstream || short(x.hash)}
+                  detail={x.upstream || short(x.hash)}
                   on={() => pick(target, x)}
                 />
               </View>
-              {!side && (
-                <Btn
-                  compact
-                  label={t("favorite") + " · " + x.name}
-                  active={dock.favorites.includes(x.ref)}
-                  on={() => dock.favorite(x.ref)}
-                >
-                  {dock.favorites.includes(x.ref) ? "★" : "☆"}
-                </Btn>
-              )}
-              {side && (
-                <MenuButton
-                  iconOnly
-                  icon="Ellipsis"
-                  label={t("more") + " · " + x.name}
-                  on={openBranch}
-                >
-                  {t("more")}
-                </MenuButton>
-              )}
+              <Btn
+                compact
+                label={t("favorite") + " · " + x.name}
+                active={dock.favorites.includes(x.ref)}
+                on={() => dock.favorite(x.ref)}
+              >
+                {dock.favorites.includes(x.ref) ? "★" : "☆"}
+              </Btn>
             </View>
           );
         }}
