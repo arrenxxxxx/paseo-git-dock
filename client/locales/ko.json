@@ -226,6 +226,7 @@
   "wrapLines": "자동 줄 바꿈",
   "ignoreWhitespace": "공백 무시",
   "noTextDifferences": "텍스트 차이 없음",
+  "expandAll": "모두 펼치기",
   "skippedLines": "%d줄 생략",
   "selectHunk": "블록 선택",
   "filesCount": "파일 ·",

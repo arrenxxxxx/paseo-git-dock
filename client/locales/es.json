@@ -226,6 +226,7 @@
   "wrapLines": "Ajustar líneas",
   "ignoreWhitespace": "Ignorar espacios",
   "noTextDifferences": "Sin diferencias de texto",
+  "expandAll": "Expandir todo",
   "skippedLines": "Líneas omitidas: %d",
   "selectHunk": "Elegir bloque",
   "filesCount": "Archivos ·",

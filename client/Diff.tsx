@@ -1,5 +1,5 @@
 import { useLabels } from "./i18n";
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, View, Text, Pressable, type ViewStyle, type FlatList as NativeList } from "react-native";
 import { useSettings } from "@getpaseo/plugin/client";
 import { FlatList, Icon, ScrollView } from "@getpaseo/plugin/client/ui";
@@ -320,8 +320,8 @@ export function Diff({
     setPos((n) => Math.min(n, Math.max(0, hunks.length - 1)));
   }, [text, hunks.length]);
   const start = hunks[pos] ?? 0;
-  const [open, setOpen] = useState<number[]>([]);
-  useEffect(() => setOpen([]), [text]);
+  const [open, setOpen] = useState<Record<number, number>>({});
+  useEffect(() => setOpen({}), [text, path]);
   const visible = useMemo(
     () => withContext(rows, start, base, open, split),
     [rows, start, base, open, split],
@@ -357,6 +357,15 @@ export function Diff({
   // On desktop, keep both scrollbars at the viewport edges, even for very long lines.
   const scrollStyle = Platform.OS === "web" && !wrap ? { overflowX: "auto" } : {};
   const listRef = useRef<NativeList<(typeof visible)[number]>>(null);
+  // Measure the separator itself so wrapped lines don't move it away from the pointer.
+  type Separator = { getBoundingClientRect(): { top: number } };
+  const anchor = useRef<{ id: number; top: number; node?: Separator } | null>(null);
+  useLayoutEffect(() => {
+    const saved = anchor.current;
+    anchor.current = null;
+    const scroll = listRef.current?.getScrollableNode?.();
+    if (saved?.node && scroll) scroll.scrollTop += saved.node.getBoundingClientRect().top - saved.top;
+  }, [open]);
   const list = (
     <FlatList
       style={{ ...fill, direction: "ltr", ...scrollStyle }}
@@ -386,29 +395,49 @@ export function Diff({
       renderItem={({ item }) => {
         if (item.gap) {
           const { a, count } = item.gap;
-          const expanded = open.includes(a);
+          const level = open[a] ?? 0;
+          let separator: Separator | null = null;
+          const change = (next: number) => {
+            if (Platform.OS === "web" && separator?.getBoundingClientRect) {
+              anchor.current = { id: a, top: separator.getBoundingClientRect().top };
+            }
+            setOpen((prev) => ({ ...prev, [a]: next }));
+          };
           const label = t("skippedLines").replace("%d", String(count));
           return (
             <View
+              ref={(node) => {
+                separator = node as unknown as Separator | null;
+                if (separator && anchor.current?.id === a) anchor.current.node = separator;
+              }}
               style={{
                 backgroundColor: c.selected,
                 maxWidth: width || undefined,
                 ...pinned,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                justifyContent: "center",
                 alignItems: "center",
+                gap: 4,
                 paddingVertical: 2,
               }}
             >
               {base === undefined ? (
                 <Label color={c.link}>{label}</Label>
               ) : (
-                <Btn
-                  compact
-                  color={c.link}
-                  icon={expanded ? "ChevronsDownUp" : "ChevronsUpDown"}
-                  on={() => setOpen((prev) => (expanded ? prev.filter((id) => id !== a) : [...prev, a]))}
-                >
-                  {expanded ? t("collapse") + " · " + count + " " + t("lines") : label}
-                </Btn>
+                <>
+                  {count > 0 && (
+                    <Btn compact color={c.link} icon="ChevronsUpDown" on={() => change(level + 1)}>
+                      {label}
+                    </Btn>
+                  )}
+                  {count > 0 && level < 2 && (
+                    <Btn compact quiet on={() => change(3)}>{t("expandAll")}</Btn>
+                  )}
+                  {level > 0 && (
+                    <Btn compact quiet icon="ChevronsDownUp" on={() => change(0)}>{t("collapse")}</Btn>
+                  )}
+                </>
               )}
             </View>
           );

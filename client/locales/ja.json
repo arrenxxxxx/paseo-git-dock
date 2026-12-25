@@ -226,6 +226,7 @@
   "wrapLines": "行の折り返し",
   "ignoreWhitespace": "空白を無視",
   "noTextDifferences": "テキスト差分なし",
+  "expandAll": "すべて展開",
   "skippedLines": "%d 行を省略",
   "selectHunk": "ブロックを選択",
   "filesCount": "ファイル ·",

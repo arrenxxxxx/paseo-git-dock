@@ -96,6 +96,7 @@ const range = z.discriminatedUnion("mode", [
   }),
 ]);
 export type Range = z.infer<typeof range>;
+export const diffContext = 4;
 // Only a single regular file with unchanged mode can be edited in the gutter.
 export function canEditPatch(text: string) {
   return /^index [0-9a-f]+\.\.[0-9a-f]+ 100(644|755)$/m.test(text) &&

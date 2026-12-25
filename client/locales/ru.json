@@ -226,6 +226,7 @@
   "wrapLines": "Перенос строк",
   "ignoreWhitespace": "Игнорировать пробелы",
   "noTextDifferences": "Нет текстовых различий",
+  "expandAll": "Развернуть всё",
   "skippedLines": "Пропущено строк: %d",
   "selectHunk": "Выбрать блок",
   "filesCount": "Файлы ·",

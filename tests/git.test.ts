@@ -518,18 +518,22 @@ test("fold unchanged lines around insertions and deletions without shifting patc
   assert.equal(base, original);
   for (const split of [true, false]) {
     const rows = splitPatch(patchText, split);
-    const closed = withContext(rows, 0, base, [], split);
+    const closed = withContext(rows, 0, base, {}, split);
     assert.deepEqual(closed.flatMap(r => r.gap ?? []), [
-      { a: 1, b: 1, count: 29 },
-      { a: 36, b: 37, count: 27 },
-      { a: 70, b: 70, count: 11 },
+      { a: 1, b: 1, count: 28 },
+      { a: 37, b: 38, count: 25 },
+      { a: 71, b: 71, count: 10 },
     ]);
-    const open = withContext(rows, 0, base, [36], split);
-    assert.equal(open.length, closed.length + 27);
-    const first = open.find(r => r.left?.b === 37);
-    assert.equal(first?.left?.text, "line 36");
-    assert.equal(first?.right?.b, split ? 37 : undefined);
-    assert.equal(open.find(r => r.left?.b === 63)?.left?.text, "line 62");
+    const partial = withContext(rows, 0, base, { 1: 1, 37: 1, 71: 1 }, split);
+    assert.deepEqual(partial.flatMap(r => r.gap ? [r.gap.count] : []), [24, 17, 6]);
+    assert.deepEqual(partial.flatMap(r => r.left && r.left.id < 0 ? [r.left.a] : []),
+      [25, 26, 27, 28, 37, 38, 39, 40, 58, 59, 60, 61, 71, 72, 73, 74]);
+    const open = withContext(rows, 0, base, { 37: 3 }, split);
+    assert.equal(open.length, closed.length + 25);
+    const first = open.find(r => r.left?.b === 38);
+    assert.equal(first?.left?.text, "line 37");
+    assert.equal(first?.right?.b, split ? 38 : undefined);
+    assert.equal(open.find(r => r.left?.b === 62)?.left?.text, "line 61");
     const last = open.filter(r => r.header).at(-1)!;
     assert.equal(rows[last.offset!].header, last.header);
     assert.deepEqual(open.flatMap(r => r.block ?? []), closed.flatMap(r => r.block ?? []));

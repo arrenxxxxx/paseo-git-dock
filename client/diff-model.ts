@@ -1,3 +1,5 @@
+import { diffContext } from "../shared/api";
+
 export type Line = {
   id: number;
   a?: number;
@@ -206,19 +208,36 @@ export function withContext(
   rows: Pair[],
   start: number,
   base: string | undefined,
-  open: number[],
+  open: Record<number, number>,
   split: boolean,
 ) {
   const lines = base?.split("\n");
   if (lines?.at(-1) === "") lines.pop();
   const visible: (Pair & { offset?: number })[] = [];
-  function fold(gap: Gap) {
-    visible.push({ gap });
-    if (!lines || !open.includes(gap.a)) return;
-    for (let i = 0; i < gap.count; i++) {
+  function fold(gap: Gap, trailing = false) {
+    if (!lines) {
+      visible.push({ gap });
+      return;
+    }
+    const level = open[gap.a] ?? 0;
+    // Git already supplied one context range. Reveal 2x, then 4x, then the entire gap.
+    const extra = level >= 3 ? gap.count : diffContext * (2 ** level - 1);
+    const leading = !trailing && gap.a === 1 && gap.b === 1;
+    const before = leading ? 0 : extra;
+    const after = trailing ? 0 : extra;
+    const hidden = gap.count - before - after;
+    const remaining = hidden < 2 ? 0 : hidden;
+    const marker = remaining ? before : leading ? gap.count : 0;
+    for (let i = 0; i <= gap.count; ) {
+      if (i === marker && gap.count > 1) {
+        visible.push({ gap: { ...gap, count: remaining } });
+        i += remaining;
+      }
+      if (i === gap.count) break;
       const a = gap.a + i;
       const line = { a, b: gap.b + i, id: -a, kind: " ", text: lines[a - 1] };
       visible.push(split ? { left: line, right: line } : { left: line });
+      i++;
     }
   }
   let end: Pair["end"];
@@ -228,6 +247,6 @@ export function withContext(
     if (row.gap) fold(row.gap);
     visible.push(row.header ? { header: row.header, offset } : row);
   }
-  if (lines && end && lines.length >= end.a) fold({ ...end, count: lines.length - end.a + 1 });
+  if (lines && end && lines.length >= end.a) fold({ ...end, count: lines.length - end.a + 1 }, true);
   return visible;
 }

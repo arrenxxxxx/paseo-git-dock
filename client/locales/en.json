@@ -226,6 +226,7 @@
   "wrapLines": "Wrap lines",
   "ignoreWhitespace": "Ignore whitespace",
   "noTextDifferences": "No text differences",
+  "expandAll": "Expand all",
   "skippedLines": "Skipped lines: %d",
   "selectHunk": "Select hunk",
   "filesCount": "Files ·",

@@ -20,7 +20,7 @@ const code = buildSync({
 }).outputFiles[0].text;
 const main = "1".repeat(40),
   topic = "2".repeat(40);
-function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-before\n+after\n") {
+function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-before\n+after\n", base?: string) {
   let locale = "zh-CN";
   const listeners = new Set<() => void>();
   const i18n = load("./node_modules/@getpaseo/plugin/dist/client/translations.js");
@@ -82,7 +82,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
         if (q.query.kind === "restoreVersion") return main;
         return "Test commit details";
       case "dock.patch":
-        return { text: patchText, version: main };
+        return { text: patchText, version: main, base };
       case "dock.run":
         return "ok";
       case "dock.log":
@@ -847,6 +847,42 @@ test("all Paseo locales use the same complete translation keys", () => {
     const dict = load("./client/locales/" + name + ".json");
     assert.deepEqual(Object.keys(dict).sort(), Object.keys(english).sort());
     assert(Object.values(dict).every((v) => typeof v === "string" && v.trim().length > 0));
+  }
+});
+
+test("diff advances one gap at a time and supports direct expansion and collapse", async () => {
+  const base = Array.from({ length: 100 }, (_, i) => "row " + (i + 1)).join("\n");
+  const { panels } = fixture("@@ -1 +1 @@\n-row 1\n+A\n@@ -76 +76 @@\n-row 76\n+B\n", base);
+  const client = new QueryClient();
+  let ui: any;
+  try {
+    await act(async () => {
+      ui = create(h(QueryClientProvider, { client }, h(panels["file-diff"].Component, {
+        params: { side: "working", repo: "alpha", path: "src/partial.ts" },
+        workspaceId: "w",
+        theme: { colors: { surface0: "#1E1F22", surface1: "#FFFFFF", foregroundMuted: "#333333" } },
+        layout: { compact: false },
+        tab: { setTitle() {} },
+      })));
+    });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const find = (label: string) => ui.root.findAllByType("Pressable").find(
+      (btn: any) => btn.findAllByType("Text").some((v: any) => v.children.join("") === label),
+    );
+    const press = (label: string) => act(async () => find(label).props.onPress());
+    await press("跳过 74 行");
+    await press("跳过 66 行");
+    await press("跳过 50 行");
+    assert(!find("跳过 50 行"));
+    assert(find("跳过 24 行"));
+    await press("折叠");
+    assert(find("跳过 74 行"));
+    await press("全部展开");
+    assert(!find("跳过 74 行"));
+    assert(find("跳过 24 行"));
+  } finally {
+    await act(async () => ui?.unmount());
+    client.clear();
   }
 });
 

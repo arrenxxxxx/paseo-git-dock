@@ -226,6 +226,7 @@
   "wrapLines": "Retour à la ligne",
   "ignoreWhitespace": "Ignorer les espaces",
   "noTextDifferences": "Aucune différence de texte",
+  "expandAll": "Tout déplier",
   "skippedLines": "Lignes masquées : %d",
   "selectHunk": "Choisir le bloc",
   "filesCount": "Fichiers ·",

@@ -4,7 +4,7 @@ import { execCommand } from "@getpaseo/plugin/server";
 import { createHash } from "node:crypto";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { basename, join, dirname, relative, sep } from "node:path";
-import type { Branch, Entry, Range, Repo } from "../shared/api";
+import { diffContext, type Branch, type Entry, type Range, type Repo } from "../shared/api";
 
 export const git = (cwd: string, ...args: string[]) => gitEnv(cwd, {}, ...args);
 export const redact = (s: string) => s.replace(/(https?:\/\/)[^/\s]+@/g, "$1***@");
@@ -309,5 +309,5 @@ export async function diff(dir: string, path: string, staged: boolean, range?: R
   ) {
     return git(dir, "diff", "--no-index", ...plain, "--", "/dev/null", path);
   }
-  return git(dir, ...args, ...plain, "--", path);
+  return git(dir, ...args, ...plain, "--unified=" + diffContext, "--", path);
 }

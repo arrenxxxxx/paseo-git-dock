@@ -226,6 +226,7 @@
   "wrapLines": "自动换行",
   "ignoreWhitespace": "忽略空白",
   "noTextDifferences": "没有可显示的文本差异",
+  "expandAll": "全部展开",
   "skippedLines": "跳过 %d 行",
   "selectHunk": "选择块",
   "filesCount": "文件 ·",

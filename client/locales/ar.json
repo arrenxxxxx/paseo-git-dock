@@ -226,6 +226,7 @@
   "wrapLines": "التفاف الأسطر",
   "ignoreWhitespace": "تجاهل المسافات",
   "noTextDifferences": "لا فروق نصية",
+  "expandAll": "توسيع الكل",
   "skippedLines": "الأسطر المتخطاة: %d",
   "selectHunk": "تحديد المقطع",
   "filesCount": "الملفات ·",
