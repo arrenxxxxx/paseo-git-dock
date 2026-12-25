@@ -22,7 +22,23 @@ const directory = (): Dir => ({ folders: new Map(), files: [], count: 0, rollbac
 const basename = (f: Entry) => f.path.slice(f.path.lastIndexOf("/") + 1);
 const order = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
+export type FileView = "tree" | "modules" | "flat";
+
+export function compactPath(path: string) {
+  const parts = path.split("/");
+  return parts.length > 3 ? parts.slice(0, 2).join("/") + "/…/" + parts.at(-1) : path;
+}
+
+function folders(path: string, view: FileView) {
+  if (view === "flat") return [];
+  const parts = path.split("/").slice(0, -1);
+  if (view === "tree" || !parts.length) return parts;
+  // Keep the full module path as the key, even when two modules share a name.
+  const src = parts.lastIndexOf("src");
+  return [src > 0 ? parts.slice(0, src).join("/") : parts[0]];
+}
+
+export function rowsFor(files: Entry[], view: FileView, local: boolean) {
   const rows: Row[] = [];
   function section(title: string, entries: Entry[], indexed = false) {
     if (!entries.length) return;
@@ -30,13 +46,12 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
     for (const f of entries) {
       let dir = root;
       const restore = title === "unstaged" && canRestore(f);
-      if (!flat)
-        for (const segment of f.path.split("/").slice(0, -1)) {
-          if (!dir.folders.has(segment)) dir.folders.set(segment, directory());
-          dir = dir.folders.get(segment)!;
-          dir.count++;
-          if (restore) dir.rollback.push(f.path);
-        }
+      for (const segment of folders(f.path, view)) {
+        if (!dir.folders.has(segment)) dir.folders.set(segment, directory());
+        dir = dir.folders.get(segment)!;
+        dir.count++;
+        if (restore) dir.rollback.push(f.path);
+      }
       dir.files.push(f);
     }
     if (title)
@@ -62,6 +77,7 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
         (a, b) => order.compare(basename(a), basename(b)) || order.compare(a.path, b.path),
       )) {
         const status = !local ? file.status : conflicted(file) ? "U" : file.status[indexed ? 0 : 1];
+        const parent = file.path.slice(prefix.length, Math.max(0, file.path.lastIndexOf("/")));
         rows.push({
           kind: "file",
           key: title + ":" + file.path,
@@ -70,7 +86,7 @@ export function rowsFor(files: Entry[], flat: boolean, local: boolean) {
           file,
           label: basename(file),
           status,
-          parent: flat ? file.path.slice(0, Math.max(0, file.path.lastIndexOf("/"))) : "",
+          parent: view === "modules" ? parent.replace(/^src\//, "") : parent,
         });
       }
     }

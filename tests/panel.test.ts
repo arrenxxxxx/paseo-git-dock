@@ -355,7 +355,7 @@ for (const compact of [false, true])
       assert.equal(ui.root.findAllByType("Modal").length, 1);
       await click("取消");
       assert(!label(ui.root).includes("??"));
-      assert(label(ui.root).includes("core/src/main/java/example"));
+      assert(label(ui.root).includes("core/src/…/example"));
       const icons = ui.root.findAllByType("Icon").map((i: any) => i.props.name);
       for (const name of ["FolderOpen", "Coffee", "Minus", "Plus"]) assert(icons.includes(name), name);
       const handles = () => ui.root.findAllByType("View").filter(
@@ -438,7 +438,17 @@ for (const compact of [false, true])
       await layout("清爽");
       assert.equal(saved.get("diff-colors").values.layout, "spacious");
       assert.equal(ui.root.findByProps({ placeholder: "提交说明" }).props.value, draft);
+      assert(label(ui.root).includes("core/src/…/example"));
+      await click("文件视图");
+      await click("模块分组");
+      assert(label(ui.root).includes("main/java/example"));
+      await click("文件视图");
+      await click("文件优先");
       assert.equal(ui.root.findAllByProps({ accessibilityLabel: "core/src/main/java/example" }).length, 0);
+      assert(label(ui.root).includes("core/src/…/example"));
+      await click("文件视图");
+      await click("紧凑目录树");
+      assert(ui.root.findAllByProps({ accessibilityLabel: "core/src/main/java/example" }).length);
       const checkbox = (name: string) =>
         ui.root.findByProps({ accessibilityLabel: name, accessibilityRole: "checkbox" });
       assert.equal(checkbox("取消暂存 src/partial.ts").props.accessibilityState.checked, true);
@@ -453,7 +463,7 @@ for (const compact of [false, true])
       }
       await layout("紧凑");
       assert.equal(ui.root.findByProps({ placeholder: "提交说明" }).props.value, draft);
-      assert(label(ui.root).includes("core/src/main/java/example"));
+      assert(label(ui.root).includes("core/src/…/example"));
       for (const [code, word] of Object.entries({
         en: "Changes",
         fr: "Modifications",

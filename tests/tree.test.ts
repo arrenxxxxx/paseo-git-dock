@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rowsFor, visibleRows } from "../client/file-tree";
+import { compactPath, rowsFor, visibleRows } from "../client/file-tree";
 
 test("folder rollback includes nested tracked worktree changes only", () => {
   const rows = rowsFor([
@@ -10,7 +10,7 @@ test("folder rollback includes nested tracked worktree changes only", () => {
     { path: "skills/conflict", status: "UU" },
     { path: "skills/staged", status: "D " },
     { path: "skills-old/test.py", status: " D" },
-  ], false, true);
+  ], "tree", true);
   assert.deepEqual(
     rows.flatMap((r) => r.kind === "folder" && r.rollback.length ? [[r.path, r.rollback]] : []),
     [
@@ -26,7 +26,7 @@ test("single-child folders collapse, while a leaf and a branch point remain sepa
   const files = [prefix + "/api/one/A.java", prefix + "/dao/two/B.java", prefix + "/Entry.java"].map(
     (path) => ({ path, status: "??" }),
   );
-  const rows = rowsFor(files, false, true);
+  const rows = rowsFor(files, "tree", true);
   assert.deepEqual(
     rows.map((r) => r.label),
     ["unstaged", prefix, "api/one", "A.java", "dao/two", "B.java", "Entry.java"],
@@ -37,7 +37,7 @@ test("single-child folders collapse, while a leaf and a branch point remain sepa
   );
   assert.equal(visibleRows(rows, new Set([rows[1].key])).length, 2);
   assert.deepEqual(
-    rowsFor(files.slice(0, 1), false, true).map((r) => r.label),
+    rowsFor(files.slice(0, 1), "tree", true).map((r) => r.label),
     ["unstaged", prefix + "/api/one", "A.java"],
   );
 });
@@ -47,7 +47,7 @@ test("flat rows preserve the parent path, selection key and status side", () => 
       { path: "a/src/A.java", status: "AM" },
       { path: "b/src/A.java", status: "UU" },
     ],
-    true,
+    "flat",
     true,
   );
   assert.equal(new Set(rows.map((r) => r.key)).size, rows.length);
@@ -59,4 +59,17 @@ test("flat rows preserve the parent path, selection key and status side", () => 
       ["A.java", "a/src", "M", false],
     ],
   );
+});
+
+test("module groups retain real paths and isolate duplicate names and rollback targets", () => {
+  const paths = ["a/api/src/main/java/org/demo/A.java", "a/api/src/test/java/org/demo/A.java",
+    "b/api/src/main/java/org/demo/A.java", "materials/sql/init.sql", "README.md"];
+  const rows = rowsFor(paths.map(path => ({ path, status: " M" })), "modules", true);
+  const groups = rows.filter(r => r.kind === "folder");
+  assert.deepEqual(groups.map(r => r.path), ["a/api/", "b/api/", "materials/"]);
+  assert.deepEqual(groups[0].rollback, paths.slice(0, 2));
+  assert.deepEqual(visibleRows(rows, new Set([groups[0].key])).flatMap(
+    r => r.kind === "file" ? [r.file.path] : []), paths.slice(2));
+  assert.deepEqual(rows.flatMap(r => r.kind === "file" ? [compactPath(r.parent)] : []),
+    ["main/java/…/demo", "test/java/…/demo", "main/java/…/demo", "sql", ""]);
 });

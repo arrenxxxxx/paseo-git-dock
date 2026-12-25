@@ -1,11 +1,11 @@
-import { Menu } from "./Menu";
+import { Menu, MenuButton, type Anchor } from "./Menu";
 import { useLabels } from "./i18n";
 import { useMemo, useState, useContext, useRef, type ReactNode } from "react";
 import { Platform, View, Pressable, Text, type ViewStyle } from "react-native";
 import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
-import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans, pathWrap } from "./ui";
-import { rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
+import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans } from "./ui";
+import { compactPath, type FileView, rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
 
 export function FileSplit({ narrow, children, preview }: {
   narrow: boolean;
@@ -77,6 +77,16 @@ const fileTones = {
 
 export type FileAction = [title: string, icon: string, action: () => void, danger?: boolean];
 
+const viewIcons = { tree: "FolderTree", modules: "Layers", flat: "List" } as const;
+
+function pathHint(path: string) {
+  if (Platform.OS !== "web") return;
+  return (view: View | null) => {
+    const element = view as unknown as { setAttribute?: (key: string, value: string) => void } | null;
+    element?.setAttribute?.("title", path);
+  };
+}
+
 export function Files({
   files,
   selected,
@@ -109,10 +119,11 @@ export function Files({
   const theme = useContext(Theme),
     { colors: c, spacious } = theme;
   const [filter, setFilter] = useState(""),
-    [views, setViews] = useState({ compact: false, spacious: true }),
+    [view, setView] = useState<FileView>("tree"),
+    [viewMenu, showViews] = useState<Anchor>(),
+    [hover, setHover] = useState<string>(),
     [closed, setClosed] = useState(new Set<string>());
-  const layout = spacious ? "spacious" : "compact";
-  const flat = views[layout];
+  const flat = view === "flat";
   const local = !!stage;
   const toast = useToast();
   const [target, setTarget] = useState<{ key: string; x: number; y: number }>();
@@ -121,10 +132,10 @@ export function Files({
     () =>
       rowsFor(
         files.filter((f) => f.path.toLowerCase().includes(filter.toLowerCase())),
-        flat,
+        view,
         local,
       ),
-    [files, filter, flat, local],
+    [files, filter, view, local],
   );
   const visible = useMemo(() => visibleRows(rows, closed), [rows, closed]);
   const current = target && visible.find((row) => row.key === target.key);
@@ -152,8 +163,8 @@ export function Files({
         style={{
           flexDirection: "row",
           alignItems: "center",
-          paddingEnd: 10,
-          minHeight: spacious ? 54 : 49,
+          paddingEnd: 5,
+          minHeight: 42,
           borderBottomWidth: 1,
           borderColor: c.border,
         }}
@@ -169,20 +180,32 @@ export function Files({
             search
           />
         </View>
-        <Btn
-          iconOnly
-          icon={flat ? "FolderTree" : "List"}
-          on={() => {
-            setViews({ ...views, [layout]: !flat });
-            setClosed(new Set());
-          }}
-        >
-          {flat ? t("tree") : t("flat")}
-        </Btn>
+        <MenuButton quiet iconOnly icon={viewIcons[view]} label={t("fileView")} on={showViews}>
+          {t(view)}
+        </MenuButton>
+        {viewMenu && (
+          <Menu anchor={viewMenu} label={t("fileView")} width={230} height={140} close={() => showViews(undefined)}>
+            {(["tree", "modules", "flat"] as const).map((next) => (
+              <MenuRow
+                key={next}
+                title={t(next)}
+                icon={viewIcons[next]}
+                active={view === next}
+                on={() => {
+                  if (next !== view) {
+                    setView(next);
+                    setClosed(new Set());
+                  }
+                  showViews(undefined);
+                }}
+              />
+            ))}
+          </Menu>
+        )}
         {(local || !flat) && (
           <>
-            <View style={{ width: 6 }} />
             <Btn
+              quiet
               iconOnly
               icon={collapsed ? "ChevronsUpDown" : "ChevronsDownUp"}
               on={() =>
@@ -204,7 +227,18 @@ export function Files({
         keyExtractor={(r) => r.key}
         ListEmptyComponent={<Note>{filter ? t("noMatches") : t("noChangedFiles")}</Note>}
         renderItem={({ item: r }) => {
-          const inset = spacious && flat ? 12 : 6 + Math.min(r.depth, 5) * 13;
+          const depth = Math.min(r.depth, 6);
+          const inset = flat ? 6 : 4 + depth * 10;
+          const guides = !flat && Array.from({ length: depth }, (_, i) => (
+            <View
+              key={i}
+              pointerEvents="none"
+              style={{
+                position: "absolute", top: 0, bottom: 0, width: 1,
+                start: 10 + i * 10 + (r.kind === "file" && !spacious ? 5 : 0), backgroundColor: c.border, opacity: 0.6,
+              }}
+            />
+          ));
           const openMenu = (x: number, y: number) => setTarget({ key: r.key, x, y });
           const context =
             Platform.OS === "web"
@@ -219,8 +253,10 @@ export function Files({
           if (r.kind !== "file") {
             const canOpen = r.kind === "folder" && rollback && r.rollback.length > 0;
             const open = !closed.has(r.key);
-            const tone =
-              r.label === "conflict" ? c.statusDanger : r.kind === "group" ? c.foreground : c.foregroundMuted;
+            const textColor =
+              r.kind === "folder"
+                ? c.foregroundMuted
+                : r.label === "conflict" ? c.statusDanger : c.foreground;
             const name =
               r.kind === "group" ? t(r.label as "staged" | "unstaged" | "untracked" | "conflict") : r.label;
             const group = r.kind === "group" && r.label !== "conflict" && !check && !!stageGroup;
@@ -257,6 +293,7 @@ export function Files({
               >
                 {spacious && action}
                 <Pressable
+                  ref={r.kind === "folder" ? pathHint(r.path) : undefined}
                   {...(canOpen ? context : {})}
                   onLongPress={
                     canOpen && Platform.OS !== "web"
@@ -283,26 +320,29 @@ export function Files({
                     backgroundColor: menu?.key === r.key || pressed || hovered ? c.surface2 : undefined,
                   })}
                 >
+                  {guides}
                   {!(spacious && group) && (
                     <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
                   )}
                   {r.kind === "folder" && (
-                    <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={c.foregroundMuted} />
+                    <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={textColor} />
                   )}
                   <Text
+                    numberOfLines={1}
                     style={{
-                      ...pathWrap,
                       minWidth: 0,
                       fontFamily: sans,
                       fontSize: r.kind === "group" ? size : size - 1,
-                      color: tone,
+                      color: textColor,
                       fontWeight: r.kind === "group" ? "600" : "400",
                       flexShrink: 1,
                     }}
                   >
-                    {name}
+                    {r.kind === "folder" ? compactPath(name) : name}
                   </Text>
-                  <Label color={c.foregroundMuted}>{r.count}</Label>
+                  <Text style={{ fontFamily: sans, fontSize: size - 2, color: c.foregroundMuted }}>
+                    {r.count}
+                  </Text>
                   {spacious && group && (
                     <>
                       <View style={{ flexGrow: 1 }} />
@@ -338,17 +378,20 @@ export function Files({
           return (
             <View
               {...context}
+              ref={pathHint(f.path)}
+              onPointerEnter={() => setHover(r.key)}
+              onPointerLeave={() => setHover(undefined)}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                paddingStart: spacious && flat && (stageBox || check) ? 6 : inset,
-                paddingEnd: spacious ? 8 : 3,
-                minHeight: spacious ? 40 : 29,
-                marginHorizontal: spacious ? 0 : 5,
-                borderRadius: spacious ? 0 : 4,
+                paddingStart: spacious && flat && (stageBox || check) ? 6 : inset + (spacious ? 0 : 5),
+                paddingEnd: 8,
+                minHeight: r.parent ? 44 : 29,
+                borderRadius: active && !spacious ? 4 : 0,
                 backgroundColor: active ? c.selected : menu?.key === r.key ? c.surface2 : undefined,
               }}
             >
+              {guides}
               {spacious && active && (
                 <View
                   style={{
@@ -392,7 +435,7 @@ export function Files({
                   ...fill,
                   flexDirection: "row",
                   alignItems: "center",
-                  minHeight: spacious ? 39 : 29,
+                  minHeight: r.parent ? 44 : 29,
                   paddingVertical: 2,
                   gap: 8,
                   borderRadius: 7,
@@ -402,8 +445,8 @@ export function Files({
                 <Icon name={icon} color={tint} size={16} />
                 <View style={fill}>
                   <Text
+                    numberOfLines={1}
                     style={{
-                      ...pathWrap,
                       minWidth: 0,
                       flexShrink: 1,
                       fontSize: size,
@@ -417,21 +460,21 @@ export function Files({
                   </Text>
                   {!!r.parent && (
                     <Text
+                      numberOfLines={1}
                       style={{
-                        ...pathWrap,
                         fontSize: size - 2,
                         fontFamily: sans,
                         color: c.foregroundMuted,
                       }}
                     >
-                      {r.parent}
+                      {compactPath(r.parent)}
                     </Text>
                   )}
                 </View>
               </Pressable>
               <Text
                 style={{
-                  color,
+                  color: color,
                   width: 15,
                   textAlign: "center",
                   fontFamily: sans,
@@ -441,19 +484,21 @@ export function Files({
               >
                 {r.status}
               </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t("fileActions") + " " + f.path}
-                onPress={(e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)}
-                style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
-                  backgroundColor: pressed || hovered ? c.surface2 : undefined,
-                  borderRadius: 4,
-                  padding: 4,
-                  marginHorizontal: 5,
-                })}
-              >
-                <Icon name="Ellipsis" size={15} color={c.foregroundMuted} />
-              </Pressable>
+              {(Platform.OS !== "web" || hover === r.key || active || menu?.key === r.key) && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("fileActions") + " " + f.path}
+                  onPress={(e) => openMenu(e.nativeEvent.pageX, e.nativeEvent.pageY)}
+                  style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => ({
+                    backgroundColor: pressed || hovered ? c.surface2 : undefined,
+                    borderRadius: 4,
+                    padding: 4,
+                    marginHorizontal: 5,
+                  })}
+                >
+                  <Icon name="Ellipsis" size={15} color={c.foregroundMuted} />
+                </Pressable>
+              )}
               {stage && !stageBox && (
                 <Btn
                   compact
