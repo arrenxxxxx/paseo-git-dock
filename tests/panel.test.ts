@@ -384,6 +384,20 @@ for (const compact of [false, true])
       await click("本地分支");
       await click("login");
       menuAtButton("feature/login   ·   11111111");
+      assert.doesNotMatch(menuText(), /no-ff|squash|强制删除/);
+      assert.equal(branchMenu().findAllByType("TextInput").length, 0);
+      await click("合并至 main");
+      assert.match(menuText(), /feature\/login→ main/);
+      await click("no-ff");
+      await click("返回");
+      await click("变基");
+      assert.match(menuText(), /main→ feature\/login/);
+      assert.match(menuText(), /feature\/login→ main/);
+      await click("返回");
+      await click("更多");
+      assert.equal(branchMenu().findByType("TextInput").props.placeholder, "新的分支名");
+      assert.match(menuText(), /强制删除/);
+      await click("返回");
       await click("返回");
       await click("topic");
       menuAtButton("topic   ·   22222222");
@@ -853,7 +867,12 @@ for (const compact of [false, true])
       if (!compact) {
         await click("日志");
         assert.match(label(await rightClick("feature/login")), /检出/);
-        await dismiss();
+        assert.equal(branchMenu().findAllByProps({ accessibilityLabel: "返回" }).length, 0);
+        await click("合并至 main");
+        await click("no-ff");
+        await click("合并至 main");
+        assert.match(label(ui.root.findByType("Modal")), /feature\/login → main · no-ff/);
+        await click("取消");
         assert.match(label(await rightClick("topic")), /workspace\/alpha/);
         await click("工作树 → topic");
         assert.match(label(ui.root), /alpha/);

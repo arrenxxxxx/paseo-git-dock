@@ -11,7 +11,7 @@ export type Popup =
   | { kind: "split"; path: string }
   | { kind: "command"; text: string }
   | { kind: "new"; from: Choice }
-  | { kind: "branch"; branch: Branch; anchor: Anchor }
+  | { kind: "branch"; branch: Branch; anchor: Anchor; sidebar?: boolean }
   | { kind: "fetch"; anchor: Anchor }
   | { kind: "push" | "pull"; hash?: string; target?: string }
   | { kind: "stash"; paths?: string[] }

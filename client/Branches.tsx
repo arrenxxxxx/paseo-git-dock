@@ -316,6 +316,8 @@ export function BranchDialog({
     [stay, keep] = useState(false),
     [force, replace] = useState(false),
     [tag, tagging] = useState(false);
+  const c = useColors();
+  const [page, setPage] = useState<"merge" | "rebase" | "manage">();
   const [mode, method] = useState<Extract<Operation, { kind: "merge" }>["mode"]>();
   const [remote, setRemote] = useState(refs?.remotes?.[0]?.name ?? "");
   const merged = refs?.branches.filter((x) => x.merged && x.name !== r.current) ?? [];
@@ -429,110 +431,190 @@ export function BranchDialog({
     here = { name: r.current, hash: r.head, ref: "refs/heads/" + r.current };
   const tree = local ? refs?.trees?.find((x) => x.branch === b.name) : undefined;
   const upstream = refs?.remotes?.find((x) => b.name.startsWith(x.name + "/"));
+  const label = b.name + "   ·   " + short(b.hash);
+  const line = (
+    <View style={{ height: 1, backgroundColor: c.border, marginVertical: 5, marginHorizontal: 8 }} />
+  );
+  const back = page
+    ? () => setPage(undefined)
+    : p.sidebar
+      ? undefined
+      : () => show({ kind: "refs", target: "branch", anchor: p.anchor });
+  const direction = (from: string, to: string) => (
+    <View style={{ paddingHorizontal: 10, paddingVertical: 7, gap: 4 }}>
+      <Label wrap color={c.foregroundMuted}>
+        {from}
+      </Label>
+      <Label wrap bold color={c.link}>
+        → {to}
+      </Label>
+    </View>
+  );
+  const log = (
+    <Btn wide icon="History" on={() => dock.history(b)}>
+      {t("showLog")}
+    </Btn>
+  );
   return (
-    <Menu
-      anchor={p.anchor}
-      width={510}
-      height={470}
-      label={b.name + "   ·   " + short(b.hash)}
-      close={close}
-      back={() => show({ kind: "refs", target: "branch", anchor: p.anchor })}
-    >
-      {!current && tree && (
-        <MenuRow
-          title={t("worktrees") + " → " + b.name}
-          icon="FolderTree"
-          detail={tree.path}
-          disabled={!tree.repo}
-          on={() => tree.repo && dock.openTree(tree.repo)}
-        />
-      )}
-      {!current && !tree && (
-        <MenuRow
-          title={isTag ? t("checkOutTagDetachedHead") : t("checkOut")}
-          icon="Check"
-          detail={b.upstream || undefined}
-          on={() => run(t("checkOut"), { kind: "checkout", ref })}
-        />
-      )}
-      {local && !current && !tree && b.upstream && (
-        <MenuRow
-          icon="Download"
-          title={t("checkoutUpdate") + "…"}
-          on={() =>
-            plan(
-              t("checkoutUpdate"),
-              { kind: "checkout", ref, update: true },
-              b.name + " ← " + b.upstream + " · ff-only",
-            )
-          }
-        />
-      )}
-      {!local && !isTag && r.tracking.split(" ")[0] === b.name && (
-        <MenuRow
-          title={t("updateRewritten") + "…"}
-          on={() =>
-            plan(
-              t("updateRewritten"),
-              { kind: "syncRewrite", ref, hash: b.hash },
-              r.current + " → " + b.name + " · git rebase --onto " + short(b.hash) + " (fork-point)",
-            )
-          }
-        />
-      )}
-      <MenuRow title={t("newBranchOrTagFrom") + "…"} icon="Plus" on={() => show({ kind: "new", from: b })} />
-      <MenuRow title={t("showLog")} icon="History" on={() => dock.history(b)} />
-      {!current && (
-        <MenuRow
-          title={t("compareWithCurrentBranch")}
-          detail={r.current}
-          icon="GitCompare"
-          on={() => dock.compare(here, b)}
-        />
-      )}
-      <MenuRow
-        title={t("compareWithLocalWorktree")}
-        icon="Files"
-        on={() => dock.compare(b, undefined, true)}
-      />
-      <MenuRow
-        title={t("copyName")}
-        icon="Copy"
-        on={() => {
-          void copyText(b.name);
-          close();
-        }}
-      />
-      {current ? (
-        <Bar wrap>
-          <Btn on={() => show({ kind: "pull" })}>{t("update") + "…"}</Btn>
-          <Btn on={() => show({ kind: "push" })}>{t("push") + "…"}</Btn>
-          {b.upstream && (
-            <Btn on={() => plan(t("stopTracking"), { kind: "upstream" }, b.upstream)}>
-              {t("stopTracking")}
-            </Btn>
-          )}
-        </Bar>
-      ) : (
+    <Menu anchor={p.anchor} width={390} height={430} label={label} close={close}>
+      <View
+        style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 6, gap: 7, minHeight: 37 }}
+      >
+        {back ? (
+          <Btn quiet iconOnly icon="ChevronLeft" label={t("back").replace(/^‹\s*/, "")} on={back}>
+            {t("back")}
+          </Btn>
+        ) : (
+          <Icon name={isTag ? "Tag" : "GitBranch"} color={c.link} size={16} />
+        )}
+        <Label bold grow lines={2}>
+          {b.name}
+        </Label>
+        <Label code color={c.foregroundMuted}>
+          {short(b.hash)}
+        </Label>
+        <Btn
+          quiet
+          iconOnly
+          icon="Copy"
+          label={t("copyName")}
+          on={() => {
+            void copyText(b.name);
+            close();
+          }}
+        >
+          {t("copyName")}
+        </Btn>
+      </View>
+      {!page ? (
         <>
-          <MenuRow
-            icon="GitMerge"
-            title={t("mergeInto") + " " + r.current + "…"}
-            on={() =>
-              plan(
-                t("merge"),
-                { kind: "merge", ref, mode },
-                b.name + " → " + r.current + " · " + (mode ?? t("default")),
+          <View style={{ flexDirection: "row", gap: 6, padding: 6, flexWrap: "wrap" }}>
+            {current ? (
+              <>
+                <Btn primary icon="Download" on={() => show({ kind: "pull" })}>
+                  {t("update") + "…"}
+                </Btn>
+                <Btn icon="ArrowUpRight" on={() => show({ kind: "push" })}>
+                  {t("push") + "…"}
+                </Btn>
+              </>
+            ) : (
+              !tree && (
+                <Btn
+                  primary
+                  wide={!isTag}
+                  multiline
+                  icon="Check"
+                  on={() => run(t("checkOut"), { kind: "checkout", ref })}
+                >
+                  {isTag ? t("checkOutTagDetachedHead") : t("checkOut")}
+                </Btn>
               )
-            }
+            )}
+            {log}
+          </View>
+          {!current && tree && (
+            <MenuRow
+              title={t("worktrees") + " → " + b.name}
+              icon="FolderTree"
+              detail={tree.path}
+              disabled={!tree.repo}
+              on={() => tree.repo && dock.openTree(tree.repo)}
+            />
+          )}
+          {local && !current && !tree && b.upstream && (
+            <MenuRow
+              icon="Download"
+              title={t("checkoutUpdate") + "…"}
+              detail={b.upstream}
+              on={() =>
+                plan(
+                  t("checkoutUpdate"),
+                  { kind: "checkout", ref, update: true },
+                  b.name + " ← " + b.upstream + " · ff-only",
+                )
+              }
+            />
+          )}
+          {line}
+          {!current && (
+            <MenuRow
+              title={t("compareWithCurrentBranch")}
+              detail={r.current}
+              icon="GitCompare"
+              on={() => dock.compare(here, b)}
+            />
+          )}
+          <MenuRow
+            title={t("compareWithLocalWorktree")}
+            icon="Files"
+            on={() => dock.compare(b, undefined, true)}
           />
-          <Strip>
-            {([undefined, "ff-only", "no-ff", "no-commit", "squash"] as const).map((x) => (
-              <Btn key={x ?? "auto"} active={mode === x} on={() => method(x)}>
-                {x ?? t("default")}
-              </Btn>
-            ))}
-          </Strip>
+          {line}
+          <MenuRow
+            title={t("newBranchOrTagFrom") + "…"}
+            icon="Plus"
+            on={() => show({ kind: "new", from: b })}
+          />
+          {!current && (
+            <>
+              <MenuRow
+                icon="GitMerge"
+                title={t("mergeInto").trim() + " " + r.current}
+                detail="›"
+                on={() => setPage("merge")}
+              />
+              <MenuRow icon="GitBranch" title={t("rebaseLabel")} detail="›" on={() => setPage("rebase")} />
+            </>
+          )}
+          {line}
+          <MenuRow
+            icon="Ellipsis"
+            title={t("more")}
+            detail={
+              (local
+                ? current
+                  ? t("rename")
+                  : t("rename") + " · " + t("delete")
+                : isTag
+                  ? t("tags")
+                  : t("remoteBranches")) + "  ›"
+            }
+            on={() => setPage("manage")}
+          />
+        </>
+      ) : page === "merge" ? (
+        <>
+          {line}
+          {direction(b.name, r.current)}
+          {([undefined, "ff-only", "no-ff", "no-commit", "squash"] as const).map((x) => (
+            <MenuRow
+              key={x ?? "auto"}
+              title={x ?? t("default")}
+              active={mode === x}
+              icon={mode === x ? "Check" : "GitMerge"}
+              on={() => method(x)}
+            />
+          ))}
+          <View style={{ padding: 6 }}>
+            <Btn
+              primary
+              icon="GitMerge"
+              on={() =>
+                plan(
+                  t("merge"),
+                  { kind: "merge", ref, mode },
+                  b.name + " → " + r.current + " · " + (mode ?? t("default")),
+                )
+              }
+            >
+              {t("mergeInto").trim() + " " + r.current + "…"}
+            </Btn>
+          </View>
+        </>
+      ) : page === "rebase" ? (
+        <>
+          {line}
           <MenuRow
             icon="GitBranch"
             title={t("rebase") + " " + r.current + " " + t("ontoThisRevision") + "…"}
@@ -544,47 +626,82 @@ export function BranchDialog({
               )
             }
           />
+          {direction(r.current, b.name)}
           {local && !tree && (
-            <MenuRow
-              title={t("checkOutAndRebaseOnto") + "…"}
-              on={() =>
-                plan(
-                  t("checkOutAndRebase"),
-                  { kind: "checkout", ref, rebase: true },
-                  b.name + " → " + r.current,
-                )
-              }
-            />
+            <>
+              {line}
+              <MenuRow
+                icon="GitBranch"
+                title={t("checkOutAndRebaseOnto") + "…"}
+                on={() =>
+                  plan(
+                    t("checkOutAndRebase"),
+                    { kind: "checkout", ref, rebase: true },
+                    b.name + " → " + r.current,
+                  )
+                }
+              />
+              {direction(b.name, r.current)}
+            </>
+          )}
+          {!local && !isTag && r.tracking.split(" ")[0] === b.name && (
+            <>
+              {line}
+              <MenuRow
+                icon="RefreshCw"
+                title={t("updateRewritten") + "…"}
+                on={() =>
+                  plan(
+                    t("updateRewritten"),
+                    { kind: "syncRewrite", ref, hash: b.hash },
+                    r.current + " → " + b.name + " · git rebase --onto " + short(b.hash) + " (fork-point)",
+                  )
+                }
+              />
+            </>
           )}
         </>
-      )}
-      {local ? (
+      ) : local ? (
         <>
+          {line}
           <Field hint={t("renameBranchHint")} value={name} set={set} />
-          <Bar wrap>
-            <Btn disabled={!name} on={() => run(t("rename"), { kind: "rename", name, ref })}>
-              {t("rename")}
-            </Btn>
-            {!current && (
-              <>
-                <Btn danger on={() => plan(t("deleteMergedBranch"), { kind: "delete", ref }, b.name)}>
-                  {t("delete") + "…"}
-                </Btn>
-                <Btn
-                  danger
-                  on={() =>
-                    plan(
-                      t("forceDelete"),
-                      { kind: "delete", ref, force: true },
-                      t("deleteBranchEvenIfUnmerged") + " " + b.name,
-                    )
-                  }
-                >
-                  {t("forceDelete") + "…"}
-                </Btn>
-              </>
-            )}
-          </Bar>
+          <MenuRow
+            icon="Pencil"
+            title={t("rename")}
+            disabled={!name.trim() || name === b.name}
+            on={() => run(t("rename"), { kind: "rename", name, ref })}
+          />
+          {current && b.upstream && (
+            <MenuRow
+              icon="Unlink"
+              title={t("stopTracking")}
+              detail={b.upstream}
+              on={() => plan(t("stopTracking"), { kind: "upstream" }, b.upstream)}
+            />
+          )}
+          {!current && (
+            <>
+              {line}
+              <MenuRow
+                icon="Trash2"
+                danger
+                title={t("delete") + "…"}
+                on={() => plan(t("deleteMergedBranch"), { kind: "delete", ref }, b.name)}
+              />
+              <MenuRow
+                icon="TriangleAlert"
+                danger
+                title={t("forceDelete") + "…"}
+                on={() =>
+                  plan(
+                    t("forceDelete"),
+                    { kind: "delete", ref, force: true },
+                    t("deleteBranchEvenIfUnmerged") + " " + b.name,
+                  )
+                }
+              />
+            </>
+          )}
         </>
       ) : isTag ? (
         <>
@@ -595,40 +712,58 @@ export function BranchDialog({
               </Btn>
             ))}
           </Strip>
-          <Bar wrap>
-            <Btn
-              disabled={!remote}
-              on={() => plan(t("pushTag"), { kind: "tagPush", ref, remote }, b.name + " → " + remote)}
-            >
-              {t("pushTag") + "…"}
-            </Btn>
-            <Btn danger on={() => plan(t("deleteLocalTag"), { kind: "tagDelete", ref }, b.name)}>
-              {t("deleteLocal") + "…"}
-            </Btn>
-            <Btn
-              danger
-              disabled={!remote}
-              on={() => plan(t("deleteRemoteTag"), { kind: "tagDelete", ref, remote }, remote + "/" + b.name)}
-            >
-              {t("deleteRemote") + "…"}
-            </Btn>
-          </Bar>
+          <MenuRow
+            icon="ArrowUpRight"
+            title={t("pushTag") + "…"}
+            disabled={!remote}
+            on={() => plan(t("pushTag"), { kind: "tagPush", ref, remote }, b.name + " → " + remote)}
+          />
+          {line}
+          <MenuRow
+            icon="Trash2"
+            danger
+            title={t("deleteLocal") + "…"}
+            on={() => plan(t("deleteLocalTag"), { kind: "tagDelete", ref }, b.name)}
+          />
+          <MenuRow
+            icon="Trash2"
+            danger
+            title={t("deleteRemote") + "…"}
+            detail={remote}
+            disabled={!remote}
+            on={() => plan(t("deleteRemoteTag"), { kind: "tagDelete", ref, remote }, remote + "/" + b.name)}
+          />
         </>
       ) : (
         <>
+          {line}
           <Field hint={t("trackingBranchName")} value={name} set={set} />
-          <Bar wrap>
-            <Btn disabled={!name} on={() => run(t("checkOut"), { kind: "checkout", ref, local: name })}>
-              {t("checkOutAs") + "…"}
-            </Btn>
-            <Btn on={() => plan(t("setUpstream"), { kind: "upstream", ref }, r.current + " → " + b.name)}>
-              {t("trackBranch") + "…"}
-            </Btn>
-            <Btn on={() => show({ kind: "pull", target: b.name })}>{t("pull") + "…"}</Btn>
-            <Btn on={() => show({ kind: "push", target: b.name })}>{t("pushToThisBranch") + "…"}</Btn>
-            {upstream && (
-              <Btn
+          <MenuRow
+            icon="Check"
+            title={t("checkOutAs") + "…"}
+            disabled={!name.trim()}
+            on={() => run(t("checkOut"), { kind: "checkout", ref, local: name })}
+          />
+          <MenuRow
+            icon="Link"
+            title={t("trackBranch") + "…"}
+            detail={r.current}
+            on={() => plan(t("setUpstream"), { kind: "upstream", ref }, r.current + " → " + b.name)}
+          />
+          {line}
+          <MenuRow icon="Download" title={t("pull") + "…"} on={() => show({ kind: "pull", target: b.name })} />
+          <MenuRow
+            icon="ArrowUpRight"
+            title={t("pushToThisBranch") + "…"}
+            on={() => show({ kind: "push", target: b.name })}
+          />
+          {upstream && (
+            <>
+              {line}
+              <MenuRow
+                icon="Trash2"
                 danger
+                title={t("deleteRemote") + "…"}
                 on={() =>
                   plan(
                     t("deleteRemoteBranch"),
@@ -641,11 +776,9 @@ export function BranchDialog({
                     b.name,
                   )
                 }
-              >
-                {t("deleteRemote") + "…"}
-              </Btn>
-            )}
-          </Bar>
+              />
+            </>
+          )}
         </>
       )}
     </Menu>
