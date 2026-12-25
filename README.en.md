@@ -4,9 +4,9 @@
 
 Select two commits in **Log** to see which files changed, or compare a commit with your working tree. Group changes by module and spot tests by their green background. Use `/git-diff` to review changes in chat and open Git Dock to stage files, hunks or individual lines.
 
-![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/workspace-en.jpg)
+![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/v0.4.0/workspace-en.jpg)
 
-The instructions cover 0.4.0. Screenshots use 0.3.0 and a sample repository, `atlas-web`. Some menu items and controls have moved.
+Screenshots show Git Dock 0.4.0 components with sample data for the fictional `atlas-web` repository.
 
 ## Install
 
@@ -26,7 +26,7 @@ Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a re
 
 Enter **`/git-diff`** in an existing conversation to see uncommitted changes, including staged and untracked files. The slash command works without a model call or Gen UI.
 
-![Read-only chat card with inline highlights in search.ts and two collapsed files](assets/chat-en.jpg)
+![Read-only chat card with inline highlights in search.ts and two collapsed files](assets/v0.4.0/chat-en.jpg)
 
 Click a filename to expand or collapse it. Toggle unified or side-by-side view, wrap lines, jump between hunks or collapse the preview at the end of a file. Expand opens a separate read-only view. **Open in Git Dock** takes you to the main panel. For patch files it opens the repository only.
 
@@ -63,6 +63,8 @@ Under **Settings → Plugins → Git Dock → Folder colors**, the default rule 
 
 Try `src/integrationTest, *-it` as one rule. Separate patterns with commas. Matching ignores case and `*` stays within one path segment. The first matching rule wins. Use the arrows to reorder rules. Choose from seven background colors or enter R, G and B values (0–255) separately for light and dark mode. Preview and save to apply across repositories on this device.
 
+<img src="assets/v0.4.0/folders-en.jpg" width="590" alt="Folder colors with a green test folder preview and RGB fields">
+
 ## Choose which changes to keep
 
 When the base file is available, the diff starts with four context lines on either side of a change. Click **Skipped lines** for eight lines per side, then sixteen, then the rest. At file boundaries only the side next to the edit expands. Each gap expands or collapses independently, with both panes in sync.
@@ -87,7 +89,7 @@ Click a file to preview it. Right-click or long-press and choose **Show diff** f
 
 Right-click a commit to browse its files, create a patch or set Cherry-pick and Revert options. **More** contains rebase and reset. Right-click a branch to check it out, show its log or compare. Merge and rebase show the direction before confirmation. Rename and delete are under **More**.
 
-![Forest theme showing branches, commit graph and the selected commit’s diff](assets/log-en.jpg)
+![Two commits selected in Log with a changed-file tree and a side-by-side diff of search.ts](assets/v0.4.0/log-en.jpg)
 
 ## Compare branches
 
@@ -99,17 +101,17 @@ Choose revisions in **Compare** without checking them out. With `main` on the le
 
 ![The two starting points for Compare directly and Target branch changes only](docs/images/compare-en.svg)
 
-![Comparing two commits in light mode](assets/compare-en.jpg)
+![Comparing two commits in light mode](assets/v0.4.0/compare-en.jpg)
 
 ## Layout, theme and diff colors
 
 Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (side-by-side by default) or Spacious (unified by default), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
 
-![Spacious layout in Ocean with a flat file list and unified diff](assets/spacious-en.jpg)
+![Spacious layout in Ocean with Files first and unified diff](assets/v0.4.0/spacious-en.jpg)
 
 In the same dialog, choose Paper, Ocean, Forest, Iris, Amber, IDEA Darcula or Classic 0.2.1. Follow the Paseo theme or choose a fixed light or dark palette. Pick a swatch or enter `#RRGGBB`, check the preview and click **Save**. Each preset remembers custom colors separately for light and dark modes. The main panel and separate diff tabs share these settings on this device.
 
-<img src="assets/colors-en.jpg" width="560" alt="Layout, seven themes and inline highlight preview">
+<img src="assets/v0.4.0/colors-en.jpg" width="560" alt="Layout, seven themes and inline highlight preview">
 
 <details>
 <summary>Shortcuts, more tools and languages</summary>

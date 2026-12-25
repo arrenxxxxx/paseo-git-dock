@@ -4,9 +4,9 @@
 
 在 **日志** 中选两次提交，直接查看改了哪些文件。也可以把任意提交和本地工作区比较，按模块检查生产代码和测试代码。用 `/git-diff` 在聊天里看差异，打开 Git Dock 后可按文件、修改块或行暂存并提交。
 
-![紧凑布局与 IDEA Darcula 主题，左侧按暂存状态分组，右侧并排对比 search.ts](assets/workspace-zh.jpg)
+![紧凑布局与 IDEA Darcula 主题，左侧按暂存状态分组，右侧并排对比 search.ts](assets/v0.4.0/workspace-zh.jpg)
 
-截图使用 Git Dock 0.3.0 和示例仓库 `atlas-web`。下文按 0.4.0 介绍操作，部分菜单和按钮位置已调整。
+截图使用 Git Dock 0.4.0 组件和示例仓库 `atlas-web` 的模拟数据。
 
 ## 安装
 
@@ -26,7 +26,7 @@ paseo plugin add npm:paseo-git-dock
 
 在已有对话中输入 **`/git-diff`**，查看未提交的变更，包括已暂存和未跟踪文件。手动命令不调用模型，也不需要 Gen UI。
 
-![聊天中的只读 Diff 卡片，展开 search.ts 并高亮行内修改，另两个文件折叠](assets/chat-zh.jpg)
+![聊天中的只读 Diff 卡片，展开 search.ts 并高亮行内修改，另两个文件折叠](assets/v0.4.0/chat-zh.jpg)
 
 点文件名展开或收起差异。可切换统一和并排视图、自动换行、跳到下一处修改，或在文件末尾收起预览。放大按钮打开独立只读视图。点 **在 Git Dock 中打开** 进入主面板，补丁文件只定位到仓库。
 
@@ -63,6 +63,8 @@ paseo plugin add npm:paseo-git-dock
 
 例如将 `src/integrationTest, *-it` 填在同一行。逗号分隔多个条件，`*` 不跨目录，匹配忽略大小写。多条规则命中时第一条生效，用上下箭头调整顺序。可从七种预设背景色中选择，也可分别为深浅主题输入 R、G、B（各 0–255）。预览后保存，设置在本机各仓库共用。
 
+<img src="assets/v0.4.0/folders-zh.jpg" width="590" alt="目录配色中的测试目录绿色背景预览与 RGB 输入框">
+
 ## 看差异，选要保留的改动
 
 有原始文件内容时，差异区默认显示每侧 4 行上下文。点击「跳过 N 行」逐级增加到每侧 8 行、16 行，再展开剩余内容。文件首尾只从靠近修改处展开。每段都可单独展开或折叠，左右两栏同步。
@@ -87,7 +89,7 @@ paseo plugin add npm:paseo-git-dock
 
 右键提交可浏览版本、创建补丁或打开 Cherry-pick、Revert 的参数页。变基和重置在 **更多** 中。右键分支可检出、显示日志或比较。合并和变基页会显示方向，重命名和删除在 **更多** 中。
 
-![松林主题的提交图、分支列表和所选提交的文件差异](assets/log-zh.jpg)
+![在日志中选中两条提交，查看变更目录树和 search.ts 的并排差异](assets/v0.4.0/log-zh.jpg)
 
 ## 比较分支
 
@@ -99,17 +101,17 @@ paseo plugin add npm:paseo-git-dock
 
 ![直接比较与仅看目标分支改动的起点和终点](docs/images/compare-zh.svg)
 
-![浅色界面下比较两个提交](assets/compare-zh.jpg)
+![浅色界面下比较两个提交](assets/v0.4.0/compare-zh.jpg)
 
 ## 布局、主题与差异配色
 
 打开 Paseo 的 **设置 → 插件 → Git Dock**，点「布局 · 主题与差异配色」旁的「编辑」，选择「紧凑」（默认并排差异）或「清爽」（默认统一差异），再点「保存」。布局和配色可独立选择。窄屏使用统一差异。清爽布局下，勾选文件会暂存，取消勾选会取消暂存；切换到「按文件选择」时，勾选只决定本次提交的文件。
 
-![海湾主题下的清爽布局，文件平铺，代码统一显示](assets/spacious-zh.jpg)
+![海湾主题下的清爽布局，文件优先视图，代码统一显示](assets/v0.4.0/spacious-zh.jpg)
 
 在同一窗口选择纸墨、海湾、松林、暮紫、琥珀、IDEA Darcula 或经典 0.2.1。可以跟随 Paseo 主题，也可以固定为浅色或深色。选中色块或输入 `#RRGGBB` 后，先看预览，再点 **保存**。每套主题的明暗模式分别记住自定义颜色，同一设备上的主面板和独立 Diff 标签共用设置。
 
-<img src="assets/colors-zh.jpg" width="560" alt="布局、七套主题和行内高亮预览">
+<img src="assets/v0.4.0/colors-zh.jpg" width="560" alt="布局、七套主题和行内高亮预览">
 
 <details>
 <summary>快捷键、更多操作与语言</summary>
