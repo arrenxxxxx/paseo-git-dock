@@ -279,7 +279,9 @@ function CardBody({
             ? t("loading")
             : files.length
               ? t("filesCount") + " " + files.length
-              : t("noChangedFiles")}
+              : target.paths
+                ? t("noMatches") + " · " + target.paths.join(", ")
+                : t("noChangedFiles")}
         </Label>
         {files.length > unknown && (
           <>

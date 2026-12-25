@@ -17,7 +17,7 @@
     "worktree",
     "merge-conflicts"
   ],
-  "version": "0.4.1",
+  "version": "0.4.2",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

@@ -42,11 +42,12 @@ export async function readChat(dir: string, s: Source, path?: string): Promise<
   | { files: Summary[]; from?: string; to?: string; text?: never }
   | { text: string; files?: never; from?: never; to?: never }
 > {
-  const paths = s.paths ? new Set(s.paths) : null;
-  if (path && paths && !paths.has(path)) throw Error("Invalid file selection");
+  const matches = (name: string) =>
+    !s.paths || s.paths.some((p) => name === p || name.startsWith(p.endsWith("/") ? p : p + "/"));
+  if (path && !matches(path)) throw Error("Invalid file selection");
   if ("patchFile" in s) {
     const result = await patchFile(dir, s.patchFile, path);
-    if (result.files && paths) result.files = result.files.filter((f) => paths.has(f.path));
+    if (result.files && s.paths) result.files = result.files.filter((f) => matches(f.path));
     return result;
   }
   const commit = async (hash: string) => (await git(dir, "rev-parse", "--verify", hash + "^{commit}")).trim();
@@ -100,5 +101,5 @@ export async function readChat(dir: string, s: Source, path?: string): Promise<
     for (const name of others.split("\0"))
       if (name && !statuses.has(name)) files.push({ status: "?", path: name, added: null, deleted: null });
   }
-  return { from, to, files: paths ? files.filter((f) => paths.has(f.path)) : files };
+  return { from, to, files: s.paths ? files.filter((f) => matches(f.path)) : files };
 }

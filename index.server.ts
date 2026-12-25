@@ -46,7 +46,7 @@ export default function contribute(server: PluginServerContext) {
   const showDiff = defineAgentTool({
     name: "show_git_diff",
     description:
-      "Show a Git Dock diff card in chat. Use {} for uncommitted changes, target staged, commit SHA, from/to SHAs, or repo-relative patchFile. Optional repo relative to workspace and paths relative to repo. Don't repeat the diff in text.",
+      "Show a Git Dock diff card in chat. Use {} for uncommitted changes, target staged, commit SHA, from/to SHAs, or repo-relative patchFile. repo is workspace-relative. paths accepts exact files or recursive directories relative to the repo root (e.g. [\"cloudbank-ags\"]). No globs or partial names. Omit paths for all changed files. Don't repeat the diff in text.",
     input: diffInput,
     async execute(input, { agent }) {
       if (!(await enabled())) return { isError: true, text: "Git Dock AI diffs are disabled." };

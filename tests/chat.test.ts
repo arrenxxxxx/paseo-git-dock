@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { source, splitChat, chatSettings, appendDiff } from "../shared/chat";
@@ -151,4 +151,27 @@ test("chat: live, staged, untracked, commits, comparisons and repo patches", asy
   ]);
   await symlink("a.patch", join(dir, "b.patch"));
   await assert.rejects(readChat(dir, { patchFile: "b.patch" }));
+});
+
+test("chat: directory filters include descendants but exclude similarly named siblings", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "dock-paths-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await git(dir, "init");
+  const nested = "cloudbank-ags/src/a";
+  const sibling = "cloudbank-ags-api/b";
+  await mkdir(join(dir, "cloudbank-ags/src"), { recursive: true });
+  await mkdir(join(dir, "cloudbank-ags-api"));
+  await writeFile(join(dir, nested), "nested\n");
+  await writeFile(join(dir, sibling), "other\n");
+  const live = source.parse({ target: "uncommitted", paths: ["cloudbank-ags"] });
+  assert.deepEqual((await readChat(dir, live)).files?.map((f) => f.path), [nested]);
+  assert.match((await readChat(dir, live, nested)).text!, /\+nested/);
+  await assert.rejects(readChat(dir, live, sibling), /Invalid file selection/);
+  await git(dir, "add", ".");
+  await writeFile(join(dir, "a.patch"), await git(dir, "diff", "--cached"));
+  const patch = source.parse({ patchFile: "a.patch", paths: ["cloudbank-ags/"] });
+  assert.deepEqual((await readChat(dir, patch)).files?.map((f) => f.path), [nested]);
+  assert.match((await readChat(dir, patch, nested)).text!, /\+nested/);
+  assert.deepEqual((await readChat(dir, { ...live, paths: ["cloudbank-*"] })).files, []);
+  assert.deepEqual((await readChat(dir, { ...live, paths: [sibling] })).files?.map((f) => f.path), [sibling]);
 });

@@ -10,7 +10,13 @@ export const chatSettings = defineSettings({
 });
 
 const sha = z.string().regex(/^[0-9a-f]{7,64}$/i);
-const common = { repo: z.union([z.literal("."), file]).optional(), paths: file.array().max(200).optional() };
+const pathFilter = z.string().refine((p) => file.safeParse(p.replace(/\/$/, "")).success);
+const common = {
+  repo: z.union([z.literal("."), file]).optional(),
+  paths: pathFilter.array().min(1).max(200).optional().describe(
+    "Exact file paths or recursive directories relative to the repository root. Use / separators. No globs or partial names. Omit for all changed files.",
+  ),
+};
 export const source = z.union([
   z.strictObject({ ...common, target: z.enum(["uncommitted", "staged"]) }),
   z.strictObject({ ...common, commit: sha }),
