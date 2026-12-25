@@ -1,5 +1,6 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
+import { folderRule } from "./folder-colors";
 import { presetNames, presets } from "./presets";
 
 export const hex = /^#[0-9a-f]{6}$/i;
@@ -23,6 +24,7 @@ export const diffColors = defineSettings({
   scope: "device",
   version: 1,
   schema: z.object({
+    folderRules: z.array(folderRule).optional(),
     layout: z.enum(["compact", "spacious"]).default("compact"),
     sideBySide: z.boolean().optional(),
     wrapLines: z.boolean().default(true),

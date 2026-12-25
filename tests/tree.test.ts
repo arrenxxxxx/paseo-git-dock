@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { defaultFolderRules, folderMatcher } from "../client/folder-colors";
 import { compactPath, rowsFor, visibleRows } from "../client/file-tree";
 
 test("folder rollback includes nested tracked worktree changes only", () => {
@@ -72,4 +73,26 @@ test("module groups retain real paths and isolate duplicate names and rollback t
     r => r.kind === "file" ? [r.file.path] : []), paths.slice(2));
   assert.deepEqual(rows.flatMap(r => r.kind === "file" ? [compactPath(r.parent)] : []),
     ["main/java/…/demo", "test/java/…/demo", "main/java/…/demo", "sql", ""]);
+});
+
+test("folder rules match directory boundaries and ignore file names", () => {
+  const tone = folderMatcher(defaultFolderRules, "dark");
+  for (const path of ["core/src/test/java/org/example/", "api-test/src/main/", "tests/A.ts",
+    "app/Unit_Tests/", "ui/__tests__/app.ts", "spec/a.rb"])
+    assert.equal(tone(path), "#273828", path);
+  for (const path of ["core/src/main/java/ServiceTest.java", "contest/", "latest/src/", "app/test", "a_test.go"])
+    assert.equal(tone(path), undefined, path);
+});
+
+test("folder rules respect priority, literal special characters and single-segment wildcards", () => {
+  const tone = folderMatcher([
+    { pattern: "src/test， .config, api-*/docs", tone: "link" }, ...defaultFolderRules,
+  ], "dark");
+  assert.equal(tone("app/src/test/dao/"), "#1D3D3B");
+  assert.equal(tone("app/test/dao/"), "#273828");
+  assert.equal(tone("app/.config/"), "#1D3D3B");
+  assert.equal(tone("app/xconfig/"), undefined);
+  assert.equal(tone("api-ui/docs/"), "#1D3D3B");
+  assert.equal(tone("api-ui/src/docs/"), undefined);
+  assert.equal(folderMatcher([], "dark")("test/"), undefined);
 });

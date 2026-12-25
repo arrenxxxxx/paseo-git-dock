@@ -195,7 +195,7 @@ for (const compact of [false, true])
       colors: { foreground: compact ? "white" : "black", surface0: compact ? "black" : "white" },
     };
     const editAppearance = async () => {
-      const action = ui.root.findByType("SettingsAction");
+      const action = ui.root.findAllByType("SettingsAction").find((a: any) => a.props.label.includes("布局"));
       assert.match(action.props.label, /布局.*主题与差异配色/);
       await act(async () => action.props.onPress());
     };
@@ -271,6 +271,44 @@ for (const compact of [false, true])
       assert.deepEqual(saved.get("discovery").values.depths, { w: 2 });
       assert.equal(scans(), beforeDepth + 1);
       assert.equal(ui.root.findAllByType("Modal").length, 0);
+      const editRules = () => act(async () => ui.root.findByProps({ label: "目录配色" }).props.onPress());
+      await editRules();
+      const green = compact ? "#273828" : "#E3F7E7";
+      assert(ui.root.findByProps({ accessibilityLabel: green }).props.accessibilityState.selected);
+      await click("添加规则");
+      const ruleFields = () => ui.root.findByType("Modal").findAllByType("TextInput")
+        .filter((input: any) => input.props.placeholder === "src/test, __tests__, *-test");
+      await act(async () => ruleFields()[1].props.onChangeText("core/src, samples"));
+      await click("↑");
+      await click("保存");
+      assert.deepEqual(saved.get("diff-colors").values.folderRules[0], { pattern: "core/src, samples", tone: "link" });
+      const blue = compact ? "#1D3D3B" : "#DAF4F5";
+      const coloredRows = ui.root.findAllByType("View").filter((v: any) => v.props.style?.backgroundColor === blue);
+      assert.deepEqual(coloredRows.map(label).map((s: string) => s.includes("Dao.java")), [false, true]);
+      await editRules();
+      assert.equal(ruleFields()[0].props.value, "core/src, samples");
+      const rgb = (key: string) => ui.root.findByProps({ accessibilityLabel: key + " · 1" }).props;
+      const changeRGB = (key: string, value: string) => act(async () => rgb(key).onChangeText(value));
+      await changeRGB("R", "256");
+      const saveRule = () => ui.root.findByType("Modal").findAllByType("Pressable")
+        .find((btn: any) => label(btn) === "保存");
+      assert(saveRule().props.disabled);
+      await changeRGB("R", "0");
+      await changeRGB("G", "127");
+      await changeRGB("B", "255");
+      assert(surface("#007FFF"));
+      await click(compact ? "浅色" : "深色");
+      assert.equal(rgb("R").value, compact ? "218" : "29");
+      await click("保存");
+      assert.deepEqual(saved.get("diff-colors").values.folderRules[0][mode], [0, 127, 255]);
+      assert(surface("#007FFF"));
+      await editRules();
+      assert.equal(rgb("G").value, "127");
+      await click(green);
+      assert.equal(rgb("G").value, compact ? "56" : "247");
+      await click("重置");
+      await click("保存");
+      assert.equal(saved.get("diff-colors").values.folderRules.length, 1);
       const chat = ui.root.findByType("SettingsSwitch");
       assert.equal(chat.props.value, false);
       await act(async () => chat.props.onValueChange(true));

@@ -5,6 +5,8 @@ import { Platform, View, Pressable, Text, type ViewStyle } from "react-native";
 import { FlatList, Icon, copyText, useToast } from "@getpaseo/plugin/client/ui";
 import type { Entry } from "../shared/api";
 import { Label, Btn, MenuRow, Note, Theme, fill, Field, sans } from "./ui";
+import { ink } from "./diff-colors";
+import { folderMatcher } from "./folder-colors";
 import { compactPath, type FileView, rowsFor, visibleRows, fileType, stageAction } from "./file-tree";
 
 export function FileSplit({ narrow, children, preview }: {
@@ -118,6 +120,10 @@ export function Files({
 
   const theme = useContext(Theme),
     { colors: c, spacious } = theme;
+  const backgroundFor = useMemo(
+    () => folderMatcher(theme.folderRules, theme.mode),
+    [theme.folderRules, theme.mode],
+  );
   const [filter, setFilter] = useState(""),
     [view, setView] = useState<FileView>("tree"),
     [viewMenu, showViews] = useState<Anchor>(),
@@ -250,12 +256,15 @@ export function Files({
                   },
                 }
               : {};
+          const background = r.kind === "group" ? undefined : backgroundFor(r.kind === "folder" ? r.path : r.file.path);
+          const muted = background ? ink(background, c.foregroundMuted) : c.foregroundMuted;
+          const hoverColor = background ? c.link + "18" : c.surface2;
           if (r.kind !== "file") {
             const canOpen = r.kind === "folder" && rollback && r.rollback.length > 0;
             const open = !closed.has(r.key);
             const textColor =
               r.kind === "folder"
-                ? c.foregroundMuted
+                ? muted
                 : r.label === "conflict" ? c.statusDanger : c.foreground;
             const name =
               r.kind === "group" ? t(r.label as "staged" | "unstaged" | "untracked" | "conflict") : r.label;
@@ -284,6 +293,7 @@ export function Files({
                   flexDirection: "row",
                   alignItems: "center",
                   paddingHorizontal: spacious ? 6 : 5,
+                  backgroundColor: background,
                   ...(r.kind === "group" && {
                     borderTopWidth: r.key === rows[0].key ? 0 : 1,
                     borderColor: c.border,
@@ -317,12 +327,12 @@ export function Files({
                     paddingEnd: 8,
                     minHeight: r.kind === "group" ? 35 : 28,
                     borderRadius: 4,
-                    backgroundColor: menu?.key === r.key || pressed || hovered ? c.surface2 : undefined,
+                    backgroundColor: menu?.key === r.key || pressed || hovered ? hoverColor : undefined,
                   })}
                 >
                   {guides}
                   {!(spacious && group) && (
-                    <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+                    <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={muted} />
                   )}
                   {r.kind === "folder" && (
                     <Icon name={open ? "FolderOpen" : "Folder"} size={15} color={textColor} />
@@ -340,7 +350,7 @@ export function Files({
                   >
                     {r.kind === "folder" ? compactPath(name) : name}
                   </Text>
-                  <Text style={{ fontFamily: sans, fontSize: size - 2, color: c.foregroundMuted }}>
+                  <Text style={{ fontFamily: sans, fontSize: size - 2, color: muted }}>
                     {r.count}
                   </Text>
                   {spacious && group && (
@@ -360,6 +370,7 @@ export function Files({
           }
           const f = r.file,
             active = selected === f.path && (!local || indexed === r.indexed);
+          const rowInk = (color: string) => background && !active && menu?.key !== r.key ? ink(background, color) : color;
           const [status, color] =
             r.status === "?"
               ? [t("untracked"), c.statusWarning]
@@ -388,7 +399,7 @@ export function Files({
                 paddingEnd: 8,
                 minHeight: r.parent ? 44 : 29,
                 borderRadius: active && !spacious ? 4 : 0,
-                backgroundColor: active ? c.selected : menu?.key === r.key ? c.surface2 : undefined,
+                backgroundColor: active ? c.selected : menu?.key === r.key ? c.surface2 : background,
               }}
             >
               {guides}
@@ -439,10 +450,10 @@ export function Files({
                   paddingVertical: 2,
                   gap: 8,
                   borderRadius: 7,
-                  backgroundColor: !active && (pressed || hovered) ? c.surface2 : undefined,
+                  backgroundColor: !active && (pressed || hovered) ? hoverColor : undefined,
                 })}
               >
-                <Icon name={icon} color={tint} size={16} />
+                <Icon name={icon} color={rowInk(tint)} size={16} />
                 <View style={fill}>
                   <Text
                     numberOfLines={1}
@@ -451,7 +462,7 @@ export function Files({
                       flexShrink: 1,
                       fontSize: size,
                       fontFamily: sans,
-                      color: c.foreground,
+                      color: rowInk(c.foreground),
                       fontWeight: active ? "600" : "400",
                       textDecorationLine: r.status === "D" ? "line-through" : "none",
                     }}
@@ -464,7 +475,7 @@ export function Files({
                       style={{
                         fontSize: size - 2,
                         fontFamily: sans,
-                        color: c.foregroundMuted,
+                        color: rowInk(c.foregroundMuted),
                       }}
                     >
                       {compactPath(r.parent)}
@@ -474,7 +485,7 @@ export function Files({
               </Pressable>
               <Text
                 style={{
-                  color: color,
+                  color: rowInk(color),
                   width: 15,
                   textAlign: "center",
                   fontFamily: sans,
