@@ -2,11 +2,11 @@
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
-Type `/git-diff` in Paseo chat to review changes. Open Git Dock to stage a file, a hunk or just a few lines before committing. Switch repositories from the upper left of the panel.
+Select two commits in **Log** to see which files changed, or compare a commit with your working tree. Group changes by module and spot tests by their green background. Use `/git-diff` to review changes in chat and open Git Dock to stage files, hunks or individual lines.
 
 ![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/workspace-en.jpg)
 
-The screenshots show Git Dock 0.3.0 components with sample data for a fictional repository, `atlas-web`.
+The instructions cover 0.4.0. Screenshots use 0.3.0 and a sample repository, `atlas-web`. Some menu items and controls have moved.
 
 ## Install
 
@@ -51,7 +51,21 @@ Substitute your own commit IDs and paths. The workspace-relative `repo` defaults
 - **`+5 −2` beside the filename** counts five added lines and two deleted lines in the current diff. On wider screens, switch between **Unified** and **Side by side**. In the latter view, **Ignore whitespace** updates the counts to reflect the visible changes.
 - **Wrap lines** is on by default. Turn it off to read long lines using the horizontal scrollbar at the bottom of the diff or a sideways swipe. Both diff views share this preference on your device.
 
+## Browse changes by folder, module or file
+
+Use the **File view** icon beside the path filter. Filtering always uses the full path.
+
+- **Compact tree** is the default. It combines single-child folders and shortens paths such as `main/java/…/handler`. Hover on desktop for the full path.
+- **Group by module** groups files by the path before the last `src`. For example, `app/api/src/main` and `app/api/src/test` share the `app/api` group. The second line identifies `main` or `test`. Other paths use their top-level folder. Root files stay at the top level.
+- **Files first** sorts by filename and shows the containing folder on a second line.
+
+Under **Settings → Plugins → Git Dock → Folder colors**, the default rule gives a green background to `test`, `tests`, `__tests__`, `spec` and folders ending in `-test`, `-tests`, `_test` or `_tests`. Rules cover folders and their contents. A filename such as `foo_test.go` alone does not trigger a match.
+
+Try `src/integrationTest, *-it` as one rule. Separate patterns with commas. Matching ignores case and `*` stays within one path segment. The first matching rule wins. Use the arrows to reorder rules. Choose from seven background colors or enter R, G and B values (0–255) separately for light and dark mode. Preview and save to apply across repositories on this device.
+
 ## Choose which changes to keep
+
+When the base file is available, the diff starts with four context lines on either side of a change. Click **Skipped lines** for eight lines per side, then sixteen, then the rest. At file boundaries only the side next to the edit expands. Each gap expands or collapses independently, with both panes in sync.
 
 Click a file to preview it. Right-click or long-press and choose **Show diff** for a separate tab. Here’s how the **Unstaged** view works.
 
@@ -63,25 +77,33 @@ Click a file to preview it. Right-click or long-press and choose **Show diff** f
 - The main panel tracks arrow and line actions across files in the same repository and comparison. Each separate diff tab has its own history. Whole-file actions and commits are excluded.
 - **Commit** uses the staging area by default. **Select files** commits each checked file in full, including unstaged changes.
 
-## Find a commit
+## Compare commits in Log
 
-In **Log**, choose a branch and filter by author, date or path. Select a commit to inspect its files and diff. Right-click to cherry-pick, revert, reset or start an interactive rebase.
+**Log** follows the current branch by default. Choose another branch or **All branches**, then filter by author, date or path. The sidebar check marks the checked-out branch. The highlight marks the log scope.
+
+- Click commit A, then Ctrl-click B (⌘-click on macOS). Inspect the A → B tree below the log. Select a file to read its diff, or use **⇄** to reverse direction.
+- Alternatively, select A, right-click B and choose **Compare**, or choose **Set comparison base** before selecting B. Click a single commit to return to its details.
+- Select **Compare with local worktree** to see the net changes from a commit to tracked files on disk. This includes staged and unstaged edits and excludes untracked files.
+
+Right-click a commit to browse its files, create a patch or set Cherry-pick and Revert options. **More** contains rebase and reset. Right-click a branch to check it out, show its log or compare. Merge and rebase show the direction before confirmation. Rename and delete are under **More**.
 
 ![Forest theme showing branches, commit graph and the selected commit’s diff](assets/log-en.jpg)
 
 ## Compare branches
 
-Choose two revisions under **Compare** without checking either out. **Compare tips** shows how the branches differ today. **From merge base** shows what changed on the right branch since it diverged.
+Choose revisions in **Compare** without checking them out. With `main` on the left and `topic` on the right, the three modes work as follows.
 
-![Compare tips uses the latest main and topic commits. From merge base compares their common ancestor with the latest topic commit.](docs/images/compare-en.svg)
+- **Compare directly** runs the equivalent of `git diff main topic` to compare both tips.
+- **Target branch changes only** uses `git diff main...topic` to compare the common ancestor with `topic`.
+- **Compare with worktree** uses `git diff main` to compare the left revision with tracked files on disk. **→** writes a block from that revision to your working tree. Comparisons between historical revisions are read-only.
 
-Comparisons between historical revisions are read-only. Choose **Local worktree** to copy a block from the left revision into your working tree with **→**.
+![The two starting points for Compare directly and Target branch changes only](docs/images/compare-en.svg)
 
 ![Comparing two commits in light mode](assets/compare-en.jpg)
 
 ## Layout, theme and diff colors
 
-Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (tree and side-by-side diff) or Spacious (flat list and unified diff), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
+Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (side-by-side by default) or Spacious (unified by default), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
 
 ![Spacious layout in Ocean with a flat file list and unified diff](assets/spacious-en.jpg)
 
@@ -126,7 +148,7 @@ paseo plugin install "$PWD"
 paseo plugin reload git-dock
 ```
 
-Pushes to `main` run type checks, tests and a package dry run. Pushing a `vMAJOR.MINOR.PATCH` tag (for example, `v0.3.0`) runs the same checks and, if they pass, publishes the tagged version via npm trusted publishing.
+Pushes to `main` run type checks, tests and a package dry run. Pushing a `vMAJOR.MINOR.PATCH` tag (for example, `v0.4.0`) runs the same checks and, if they pass, publishes the tagged version via npm trusted publishing.
 
 </details>
 

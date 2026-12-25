@@ -4,9 +4,11 @@ Review side-by-side diffs, stage selected lines and commit across multiple Git r
 
 Use `/git-diff` in an existing chat for uncommitted changes. Append `staged` or a commit ID to review the index or a commit. Cards store comparison parameters, so previews can change when reopened. Manual commands make no model calls. AI diffs are off by default. When enabled, new interactive sessions with tool support can use `show_git_diff` to display a read-only card after the reply.
 
-Select a file in Changes to preview it, or right-click or long-press to open a separate diff tab. Trace a change through the commit graph in Log, or use Compare to see what a branch added since its merge base. The branch menu provides checkout, merge, rebase and tag actions. You can also manage remotes, worktrees, stashes and patches, and resolve text conflicts.
+In Log, select A and Ctrl-click B (⌘-click on macOS) to review the A → B file tree. You can also right-click the second commit to compare, or compare one commit with tracked files in your worktree. Branch actions include checkout, history, merge and rebase. Manage remotes, worktrees, stashes and patches, and resolve text conflicts.
 
-Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (tree and side-by-side diff) or Spacious (flat list and unified diff), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
+The file pane starts in Compact tree. Switch to Group by module or Files first beside the path filter. Folder colors highlights test directories in green by default. Set path rules and RGB backgrounds for light and dark themes. With a base file available, click a diff gap to expand context from four lines on each side to eight, sixteen or all remaining lines.
+
+Open **Settings → Plugins → Git Dock** in Paseo, click **Edit** beside **Layout · Theme & diff colors**, choose Compact (side-by-side by default) or Spacious (unified by default), then save. Layout and colors are independent. Narrow panels always use unified diffs. In Spacious, check a file to stage it or uncheck it to unstage. In manual file selection mode, checkboxes only select files for the commit.
 
 Preview and save one of seven presets in the same dialog. The panel and separate diff tabs share it on this device. Git Dock follows Paseo’s language setting for English, Simplified Chinese, Arabic, Spanish, French, Japanese, Korean, Brazilian Portuguese and Russian.
 

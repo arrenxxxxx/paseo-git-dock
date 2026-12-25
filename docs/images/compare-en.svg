@@ -2,7 +2,7 @@
 <title>Branch comparison · Highlighted commits are the two endpoints</title>
 <rect x="0" y="0" width="1100" height="260" rx="14" fill="#101115" stroke="none"/>
 <path d="M550 22L550 238" fill="none" stroke="#2B2F39" stroke-width="1" stroke-linecap="round"/>
-<text x="275" y="42" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="22" font-weight="600" fill="#E9EAF0" text-anchor="middle">Compare tips</text>
+<text x="275" y="42" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="22" font-weight="600" fill="#E9EAF0" text-anchor="middle">Compare directly</text>
 <path d="M66 105L392 105" fill="none" stroke="#73849B" stroke-width="3" stroke-linecap="round"/>
 <path d="M157 105C215 105 198 164 267 164H392" fill="none" stroke="#73849B" stroke-width="3"/>
 <circle cx="75" cy="105" r="7" fill="#73849B"/>
@@ -22,7 +22,7 @@
 <text x="416" y="170" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="17" font-weight="600" fill="#62DFBD" text-anchor="start">topic</text>
 <rect x="91" y="198" width="368" height="41" rx="7" fill="#15171D" stroke="none"/>
 <text x="275" y="225" font-family="DejaVu Sans Mono,Consolas,monospace" font-size="18" font-weight="400" fill="#E9EAF0" text-anchor="middle">git diff main topic</text>
-<text x="825" y="42" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="22" font-weight="600" fill="#E9EAF0" text-anchor="middle">From merge base</text>
+<text x="825" y="42" font-family="Inter,Arial,Noto Sans CJK SC,Microsoft YaHei,sans-serif" font-size="22" font-weight="600" fill="#E9EAF0" text-anchor="middle">Target branch changes only</text>
 <path d="M616 105L942 105" fill="none" stroke="#73849B" stroke-width="3" stroke-linecap="round"/>
 <path d="M707 105C765 105 748 164 817 164H942" fill="none" stroke="#73849B" stroke-width="3"/>
 <circle cx="625" cy="105" r="7" fill="#73849B"/>
