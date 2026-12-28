@@ -178,7 +178,7 @@ export function BranchList({
           </Btn>
         )}
         {logScope && (
-          <Btn wide compact quiet active={!dock.logTip} on={() => dock.history()}>
+          <Btn wide compact icon="GitMerge" active={!dock.logTip} on={() => dock.history()}>
             {t("allBranches")}
           </Btn>
         )}

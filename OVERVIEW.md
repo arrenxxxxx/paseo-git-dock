@@ -1,6 +1,6 @@
 # Git Dock
 
-Review side-by-side diffs, stage selected lines and commit across multiple Git repositories in Paseo workspaces or Explorer. When a file contains two unrelated edits, commit one and leave the other in your working tree.
+Open **Log → All branches** to trace merges on the Git graph. Find HEAD, branches and tags, then select two commits to compare their files side by side. Switch between repositories to stage selected lines and commit.
 
 Use `/git-diff` in an existing chat for uncommitted changes. Append `staged` or a commit ID to review the index or a commit. Cards store comparison parameters, so previews can change when reopened. Manual commands make no model calls. AI diffs are off by default. When enabled, new interactive sessions with tool support can use `show_git_diff` to display a read-only card after the reply.
 

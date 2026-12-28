@@ -593,8 +593,8 @@ function Workspace({
     setFork(false);
     switchMode("compare", true);
   }
-  function history(x?: Choice, path?: string) {
-    setTip(x ?? null);
+  function history(x?: Choice | "HEAD", path?: string) {
+    setTip(x === "HEAD" ? undefined : x ?? null);
     filter(path ? { path, follow: true } : {});
     select(undefined);
     more(150);
@@ -940,6 +940,12 @@ function Workspace({
         <MenuButton icon="GitBranch" on={(anchor) => show({ kind: "refs", anchor, target: "log" })}>
           {tip?.name ?? t("allBranches")} ▾
         </MenuButton>
+        {tip && !(wide && sidebar) && (
+          <Btn icon="GitMerge" on={() => history()}>{t("allBranches")}</Btn>
+        )}
+        {!tip && current && (
+          <Btn icon="GitBranch" on={() => history("HEAD")}>HEAD</Btn>
+        )}
         <Btn icon="Filter" active={!!Object.keys(filters).length} on={() => edit(filters)}>
           {t("filters")}
           {filters.path ? " · " + filters.path : ""}

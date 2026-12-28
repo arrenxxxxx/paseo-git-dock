@@ -25,26 +25,36 @@ export function logGraph(raw: string, search = "") {
     const index = lanes.findIndex((l) => l.id === commit.id);
     const column = index < 0 ? lanes.length : index;
     const color = lanes[column]?.color ?? nextColor++;
-    const parents = commit.parents.split(" ").filter((id) => visible.has(id));
+    const ids = commit.parents.split(" ");
+    const parents = ids.filter((id) => visible.has(id));
     const next = lanes.slice();
     next.splice(column, 1);
     let insert = column;
-    for (const [i, id] of parents.entries()) {
-      if (!next.some((l) => l.id === id))
-        next.splice(insert++, 0, { id, color: i === 0 ? color : nextColor++ });
+    for (const id of parents) {
+      const pending = next.findIndex((l) => l.id === id);
+      const first = id === ids[0];
+      // A side branch can reach the fork before the main line. In that
+      // case keep the first parent's lane on the left when they join.
+      if (pending === -1 || (first && pending >= column)) {
+        if (pending !== -1) next.splice(pending, 1);
+        next.splice(insert++, 0, { id, color: first ? color : nextColor++ });
+      }
     }
     const edges: Edge[] = [];
+    const positions = new Map(next.map((lane, i) => [lane.id, i]));
     lanes.forEach((lane, from) => {
-      if (from !== column) edges.push({ from, to: next.indexOf(lane), color: lane.color });
+      if (from === column) return;
+      const to = positions.get(lane.id)!;
+      edges.push({ from, to, color: next[to].color });
     });
     for (const id of parents) {
-      const to = next.findIndex((l) => l.id === id);
+      const to = positions.get(id)!;
       edges.push({ from: column, to, color: next[to].color });
     }
     columns = Math.max(columns, column + 1, next.length);
     const incoming = lanes.map((l) => l.color);
     lanes = next;
-    return { ...commit, column, color, incoming, edges };
+    return { ...commit, merge: ids.length > 1, column, color, incoming, edges };
   });
   return { rows, columns };
 }

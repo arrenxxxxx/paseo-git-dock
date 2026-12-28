@@ -2,23 +2,23 @@
 
 [简体中文](README.md) · **English** · [MIT](LICENSE)
 
-Select two commits in **Log** to see which files changed, or compare a commit with your working tree. Group changes by module and spot tests by their green background. Use `/git-diff` to review changes in chat and open Git Dock to stage files, hunks or individual lines.
+Open **Log → All branches** and select two commits on the Git graph to see a side-by-side diff. Review changes in chat with `/git-diff`, then open Git Dock to group files by module and stage individual lines.
 
-![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/v0.4.0/workspace-en.jpg)
+![Git graph with HEAD, branches and a tag above a side-by-side diff of search.ts](assets/graph-en.jpg)
 
-Screenshots show Git Dock 0.4.0 components with sample data for the fictional `atlas-web` repository.
+Screenshots show Git Dock components with sample data for the fictional `atlas-web` repository.
 
 ## Install
 
 Use Paseo 0.21.3 or later with Git on the daemon host’s PATH. Plugins run with the host’s permissions. Use trusted workspaces only.
 
 ```sh
-paseo plugin add npm:paseo-git-dock
+paseo plugin add arrenxxxxx/git-dock
 ```
 
-Choose either the [npm release](https://www.npmjs.com/package/paseo-git-dock) or the development version. To install the latter, run `paseo plugin add git:arrenxxxxx/paseo-git-dock`.
+This installs the version listed in the Paseo registry. Alternatively, choose the [npm release](https://www.npmjs.com/package/paseo-git-dock) (`paseo plugin add npm:paseo-git-dock`) or the development version (`paseo plugin add git:arrenxxxxx/paseo-git-dock`). Install only one source.
 
-To review and install updates to the npm version, run `paseo plugin update git-dock`.
+Run `paseo plugin update git-dock` to review and install updates.
 
 Press **Ctrl + K** (**⌘ + K** on macOS) and search for **Git Dock**. Open a repository or the parent folder of several repositories.
 
@@ -67,6 +67,8 @@ Try `src/integrationTest, *-it` as one rule. Separate patterns with commas. Matc
 
 ## Choose which changes to keep
 
+![Compact layout in IDEA Darcula with a file tree and a side-by-side diff of search.ts](assets/v0.4.0/workspace-en.jpg)
+
 When the base file is available, the diff starts with four context lines on either side of a change. Click **Skipped lines** for eight lines per side, then sixteen, then the rest. At file boundaries only the side next to the edit expands. Each gap expands or collapses independently, with both panes in sync.
 
 Click a file to preview it. Right-click or long-press and choose **Show diff** for a separate tab. Here’s how the **Unstaged** view works.
@@ -81,15 +83,13 @@ Click a file to preview it. Right-click or long-press and choose **Show diff** f
 
 ## Compare commits in Log
 
-**Log** follows the current branch by default. Choose another branch or **All branches**, then filter by author, date or path. The sidebar check marks the checked-out branch. The highlight marks the log scope.
+**Log** follows the current branch by default. Click **All branches** to widen the graph or **HEAD** to return. Double circles mark merges and solid dots mark selected non-merge commits. Blue badges mark HEAD, green badges mark branches and gold badges mark tags. The sidebar check marks the checked-out branch. The highlight marks the log scope. Filter by author, date or path.
 
 - Click commit A, then Ctrl-click B (⌘-click on macOS). Inspect the A → B tree below the log. Select a file to read its diff, or use **⇄** to reverse direction.
 - Alternatively, select A, right-click B and choose **Compare**, or choose **Set comparison base** before selecting B. Click a single commit to return to its details.
 - Select **Compare with local worktree** to see the net changes from a commit to tracked files on disk. This includes staged and unstaged edits and excludes untracked files.
 
 Right-click a commit to browse its files, create a patch or set Cherry-pick and Revert options. **More** contains rebase and reset. Right-click a branch to check it out, show its log or compare. Merge and rebase show the direction before confirmation. Rename and delete are under **More**.
-
-![Two commits selected in Log with a changed-file tree and a side-by-side diff of search.ts](assets/v0.4.0/log-en.jpg)
 
 ## Compare branches
 

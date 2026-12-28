@@ -2,23 +2,23 @@
 
 **简体中文** · [English](README.en.md) · [MIT](LICENSE)
 
-在 **日志** 中选两次提交，直接查看改了哪些文件。也可以把任意提交和本地工作区比较，按模块检查生产代码和测试代码。用 `/git-diff` 在聊天里看差异，打开 Git Dock 后可按文件、修改块或行暂存并提交。
+打开 **日志 → 所有分支**，沿彩色分支图找到两次提交，选中后直接看并排 Diff。用 `/git-diff` 在聊天里审阅改动，再到 Git Dock 按模块检查文件，逐行暂存并提交。
 
-![紧凑布局与 IDEA Darcula 主题，左侧按暂存状态分组，右侧并排对比 search.ts](assets/v0.4.0/workspace-zh.jpg)
+![彩色分支图、HEAD 和版本标签，下方对比两次提交的 search.ts](assets/graph-zh.jpg)
 
-截图使用 Git Dock 0.4.0 组件和示例仓库 `atlas-web` 的模拟数据。
+截图使用 Git Dock 组件和示例仓库 `atlas-web` 的模拟数据。
 
 ## 安装
 
 需要 Paseo 0.21.3 或更高版本，运行 Paseo 服务的主机需能执行 Git。插件与宿主权限相同，请只在可信工作区使用。
 
 ```sh
-paseo plugin add npm:paseo-git-dock
+paseo plugin add arrenxxxxx/git-dock
 ```
 
-[npm 正式版](https://www.npmjs.com/package/paseo-git-dock)和 GitHub 开发版任选其一。开发版安装命令为 `paseo plugin add git:arrenxxxxx/paseo-git-dock`。
+上面是 Paseo 官方插件市场的安装命令。也可以选 [npm 正式版](https://www.npmjs.com/package/paseo-git-dock)（`paseo plugin add npm:paseo-git-dock`）或 GitHub 开发版（`paseo plugin add git:arrenxxxxx/paseo-git-dock`）。三种方式选一种即可。
 
-已安装 npm 版可运行 `paseo plugin update git-dock` 查看并安装更新。
+运行 `paseo plugin update git-dock` 查看并安装更新。
 
 按 **Ctrl + K**（macOS 用 **⌘ + K**）搜索 **Git Dock**。可直接打开仓库，也可以打开多个仓库的上一级目录。
 
@@ -67,6 +67,8 @@ paseo plugin add npm:paseo-git-dock
 
 ## 看差异，选要保留的改动
 
+![紧凑布局与 IDEA Darcula 主题，左侧按暂存状态分组，右侧并排对比 search.ts](assets/v0.4.0/workspace-zh.jpg)
+
 有原始文件内容时，差异区默认显示每侧 4 行上下文。点击「跳过 N 行」逐级增加到每侧 8 行、16 行，再展开剩余内容。文件首尾只从靠近修改处展开。每段都可单独展开或折叠，左右两栏同步。
 
 点文件预览，右键或长按选 **查看差异** 可单独开标签。下图以**未暂存**视图为例。
@@ -81,15 +83,13 @@ paseo plugin add npm:paseo-git-dock
 
 ## 在日志里比较提交
 
-**日志** 默认跟随当前分支。用分支菜单切换范围或选择 **所有分支**，再按作者、日期或路径筛选。侧栏勾号标记当前检出的分支，高亮标记日志范围。
+**日志** 默认跟随当前分支。点 **所有分支** 展开分支图，点 **HEAD** 回到当前分支。双圈表示合并提交，选中的普通提交显示为实心圆。蓝色标记 HEAD，绿色标记分支，金色标记标签。侧栏勾号标记当前检出的分支，高亮标记日志范围。可以按作者、日期或路径筛选。
 
 - 单击提交 A，再按住 Ctrl（macOS 用 ⌘）单击 B。下方显示 A → B 的变更树，点文件看差异，用 **⇄** 交换方向。
 - 也可以选中 A 后右键 B 选择 **比较**，或点 **选为比较起点** 后再点 B。单击一条记录返回单提交视图。
 - 选中提交后点 **与本地工作树比较**，查看从该提交到当前磁盘内容的净变化，包括已暂存和未暂存的修改，不含未跟踪文件。
 
 右键提交可浏览版本、创建补丁或打开 Cherry-pick、Revert 的参数页。变基和重置在 **更多** 中。右键分支可检出、显示日志或比较。合并和变基页会显示方向，重命名和删除在 **更多** 中。
-
-![在日志中选中两条提交，查看变更目录树和 search.ts 的并排差异](assets/v0.4.0/log-zh.jpg)
 
 ## 比较分支
 

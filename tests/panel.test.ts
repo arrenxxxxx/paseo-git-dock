@@ -87,7 +87,7 @@ function fixture(patchText = "index 1234567..abcdef0 100644\n@@ -1 +1 @@\n-befor
         return "ok";
       case "dock.log":
         return "\x1f" + topic + "\x1f2026-01-02 12:34:09\x1fTester\x1ftopic\x1fTest commit\n" +
-          "\x1f" + main + "\x1f2026-01-01 12:34:09\x1fTester\x1fmain\x1fEarlier commit";
+          "\x1f" + main + "\x1f2026-01-01 12:34:09\x1fTester\x1fHEAD -> main, tag: v1\x1fEarlier commit";
       default:
         throw Error(contract.name);
     }
@@ -659,6 +659,11 @@ for (const compact of [false, true])
       );
       await click("日志");
       assert.match(label(ui.root), /2026-01-02 12:34:09/);
+      assert.match(label(ui.root), /HEAD → main/);
+      assert(ui.root.findAllByType("Icon").some((icon: any) => icon.props.name === "Tag"));
+      await click("所有分支");
+      assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, undefined);
+      await click("HEAD");
       assert.equal(calls.filter(([m]) => m === "dock.log").at(-1)?.[1].tip, main);
       await click("main ▾");
       menuAtButton("日志范围");

@@ -2,19 +2,57 @@ import type { Anchor } from "./Menu";
 import { useLabels } from "./i18n";
 import { useMemo, useState } from "react";
 import { View, Pressable } from "react-native";
-import { FlatList } from "@getpaseo/plugin/client/ui";
+import { FlatList, Icon } from "@getpaseo/plugin/client/ui";
 import { Bar, Btn, Label, Field, Note, useColors, fill } from "./ui";
 import { logGraph } from "./log-graph";
 
 type GraphRow = ReturnType<typeof logGraph>["rows"][number];
 
+function RefBadges({ refs }: { refs: string }) {
+  const c = useColors();
+  return (
+    <View style={{ flexDirection: "row", gap: 4, flexShrink: 1, minWidth: 0, overflow: "hidden" }}>
+      {refs.split(", ").map((ref) => {
+        const tag = ref.startsWith("tag: ");
+        const head = ref === "HEAD" || ref.startsWith("HEAD -> ");
+        const color = head ? c.link : tag ? c.statusWarning : c.statusSuccess;
+        return (
+          <View
+            key={ref}
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              flexShrink: 1,
+              minWidth: 0,
+              paddingHorizontal: 5,
+              paddingVertical: 1,
+              borderRadius: 4,
+              backgroundColor: color + "1C",
+            }}
+          >
+            <Icon name={tag ? "Tag" : "GitBranch"} size={12} color={color} />
+            <View style={{ flexShrink: 1, minWidth: 0 }}>
+              <Label bold={head} color={color}>
+                {tag ? ref.slice(5) : ref.replace(/^HEAD -> /, "HEAD → ")}
+              </Label>
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 function Graph({
   row,
+  selected,
   columns,
   rowHeight,
   span,
 }: {
   row: GraphRow;
+  selected: boolean;
   columns: number;
   rowHeight: number;
   span: number;
@@ -22,6 +60,8 @@ function Graph({
   const c = useColors();
   const half = rowHeight / 2;
   const colors = [c.link, c.statusSuccess, c.violet, c.statusWarning, c.statusDanger];
+  const ink = colors[row.color % colors.length];
+  const radius = row.merge || selected ? 7 : 5;
   const pitch = Math.min(18, span / Math.max(1, columns - 1));
   const x = (column: number) => 7 + column * pitch;
   return (
@@ -60,16 +100,24 @@ function Graph({
       <View
         style={{
           position: "absolute",
-          left: x(row.column) - 5,
-          top: half - 5,
-          width: 10,
-          height: 10,
-          borderRadius: 5,
+          left: x(row.column) - radius,
+          top: half - radius,
+          width: radius * 2,
+          height: radius * 2,
+          borderRadius: radius,
           borderWidth: 2,
-          borderColor: colors[row.color % colors.length],
-          backgroundColor: c.surface0,
+          borderColor: ink,
+          backgroundColor: selected ? ink : c.surface0,
+          alignItems: "center",
+          justifyContent: "center",
         }}
-      />
+      >
+        {row.merge && (
+          <View
+            style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: selected ? c.surface0 : ink }}
+          />
+        )}
+      </View>
     </View>
   );
 }
@@ -143,7 +191,13 @@ export function Log({
                 backgroundColor: selected ? c.selected : pressed || hovered ? c.surface2 : undefined,
               })}
             >
-              <Graph row={item} columns={columns} rowHeight={rowHeight} span={compact ? width * 0.18 : 160} />
+              <Graph
+                row={item}
+                selected={selected}
+                columns={columns}
+                rowHeight={rowHeight}
+                span={compact ? width * 0.18 : 160}
+              />
               <View
                 style={{
                   flex: 1,
@@ -166,17 +220,13 @@ export function Log({
                     maxWidth: compact ? "100%" : "60%",
                   }}
                 >
-                  {!!refs && (
-                    <View style={{ flexShrink: 1, minWidth: 0 }}>
-                      <Label color={c.statusSuccess}>{refs}</Label>
-                    </View>
-                  )}
+                  {!!refs && <RefBadges refs={refs} />}
                   <View style={{ flexShrink: 1, minWidth: 0 }}>
                     <Label color={c.foregroundMuted}>{author.slice(0, 14)}</Label>
                   </View>
                   <View style={{ flexShrink: 0, marginStart: compact ? "auto" : 0 }}>
                     <Label code color={c.foregroundMuted}>
-                      {date}
+                      {compact && refs && width < 480 ? date.slice(0, 10) : date}
                     </Label>
                   </View>
                   {!compact && shortId}

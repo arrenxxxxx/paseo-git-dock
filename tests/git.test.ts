@@ -148,6 +148,22 @@ test("workspace scope, unborn branch, untracked, partial staging and stale resto
   await assert.rejects(act({ kind: "commit", message: "oops", index: old }), /stale/);
   assert.equal(await g("diff", "--cached", "--name-only"), "");
 });
+test("log graph keeps the first parent color regardless of which branch reaches the fork first", () => {
+  for (const order of [["main", "side"], ["side", "main"]]) {
+    const raw = [["merge", "main side"], ...order.map((id) => [id, "root"]), ["root", ""]]
+      .map(([id, parents]) => [parents, id, "", "", "", id].join("\x1f"))
+      .join("\n");
+    const { rows } = logGraph(raw);
+    const [merge, , , root] = rows;
+    assert.equal(merge.merge, true);
+    assert.equal(root.merge, false);
+    assert.equal(root.color, merge.color);
+    assert.equal(root.column, 0);
+    assert.notEqual(rows.find((r) => r.id === "side")!.color, merge.color);
+    assert.deepEqual(rows[2].edges.map((e) => e.to), [0, 0]);
+    assert(logGraph(raw, "merge").rows[0].merge);
+  }
+});
 test("divergent tips vs merge base, log graph, linked worktree, merge and delete", async (t) => {
   const { root, dir, file, g, write, act, state } = await setup(t);
   await g("add", ".");
